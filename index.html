@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tanteo</title>
+<meta name="description" content="Tanteo: un juego diario de cuentas a ojo. Ocho situaciones del día a día, sin calculadora y sin prisa.">
+<meta name="theme-color" content="#F6C844" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17140F" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tanteo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="icons/favicon.ico" sizes="any">
+<link rel="icon" href="icons/tanteo-logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/png/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="css/estilos.css">
+<script type="module" src="js/juego.js"></script>
+</head>
+<body>
+<main>
+  <header class="top">
+    <img src="icons/tanteo-logo.svg" alt="" width="58" height="58">
+    <div>
+      <h1>Tanteo</h1>
+      <p id="sub">Ocho situaciones del día a día. Echa cuentas a ojo: no hace falta calculadora.</p>
+    </div>
+  </header>
+
+  <div id="rail" aria-hidden="true" hidden></div>
+  <div id="score" hidden></div>
+
+  <section id="card">
+    <noscript><p>Tanteo necesita JavaScript para funcionar.</p></noscript>
+  </section>
+
+  <footer class="pie">
+    <details>
+      <summary>¿Cómo se juega?</summary>
+      <ul>
+        <li>Cada día, ocho situaciones reales: el súper, el bar, el autobús, las rebajas…</li>
+        <li>Elige sin calculadora y sin prisa: al responder verás la cuenta y un truco.</li>
+        <li>Si aciertas, lo que había en juego va a «Ahorrado»; si fallas, a «Se te escapa».</li>
+        <li>La partida del día es la misma para todo el mundo. Al terminarla puedes jugar partidas libres.</li>
+      </ul>
+    </details>
+    <p class="note">Productos, precios y tiendas son inventados.</p>
+  </footer>
+</main>
+</body>
+</html>

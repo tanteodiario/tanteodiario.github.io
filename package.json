@@ -1,0 +1,9 @@
+{
+  "name": "tanteo",
+  "private": true,
+  "description": "Tanteo: juego diario de cuentas a ojo",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/generadores.test.js"
+  }
+}

@@ -1,2 +1,94 @@
 # Tanteo
-Matemáticas cotidianas
+
+**Matemáticas cotidianas.** Un juego diario para el móvil sobre echar cuentas a ojo en situaciones reales: la estantería del súper, un ticket, el horario del autobús, la cuenta del bar.
+
+No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta tanteando y, al contestar, el juego te enseña la cuenta paso a paso y un truco para la próxima vez.
+
+## Cómo se juega
+
+- Cada partida tiene **8 situaciones**, una de cada tipo.
+- La **partida del día** es igual para todo el mundo en la misma fecha. Cada día empieza por un tipo distinto.
+- Al terminarla puedes jugar **partidas libres**, con situaciones y orden al azar.
+- Si aciertas, lo que había en juego se suma a **«Ahorrado»**. Si fallas, va a **«Se te escapa»**.
+- Al final puedes compartir el resultado:
+
+  ```
+  Tanteo · 3 de diciembre
+  🟦🟦🟥🟦🟦🟦🟥🟦
+  Ahorrado: 23,40 €
+  ```
+
+### Los 8 tipos de situación
+
+| # | Tipo | De qué va |
+|---|---|---|
+| 1 | El más barato | Tres formatos con promociones: ¿cuál sale más barato por kilo, litro o unidad? |
+| 2 | ¿Chollo o timo? | Descuentos encadenados, subir y bajar el mismo porcentaje, reduflación y «20 % más gratis» |
+| 3 | Ojo de buen cubero | ¿Te llega lo del monedero para la cesta? |
+| 4 | A escote | Repartir la cuenta con propina o los gastos de un viaje |
+| 5 | Para seis | Adaptar una receta a 6 personas |
+| 6 | ¿Llego? | Llegar al autobús o calcular a qué hora llega el tren |
+| 7 | Cuota o por uso | Gimnasio, bonos de metro y abonos |
+| 8 | ¿Merece la pena? | Desviarse a una gasolinera más barata o pagar a plazos |
+
+## Estructura
+
+```
+index.html              Página del juego
+manifest.webmanifest    Manifiesto de la PWA (instalable)
+service-worker.js       Caché para jugar sin conexión
+css/estilos.css         Estilos (modo claro y oscuro)
+js/azar.js              Azar con semilla, formato español y fechas locales
+js/generadores.js       Un generador por tipo de situación
+js/juego.js             Estado, interfaz, puntuación, guardado y compartir
+icons/                  Logo «Palotes» e iconos (ver icons/README.md)
+tests/                  Tests de los generadores
+```
+
+Es HTML, CSS y JavaScript sin frameworks ni compilación. Todo vive dentro de esta carpeta, con su propio manifiesto, así que se puede enlazar desde otra web (por ejemplo, la portada de Almanaque) sin tocar nada.
+
+## Probarlo en local
+
+Los módulos de JavaScript y el service worker necesitan un servidor; abrir `index.html` con doble clic no basta:
+
+```sh
+python3 -m http.server 8000
+```
+
+y abre <http://localhost:8000>.
+
+## Tests
+
+Hace falta Node 18 o posterior. No hay dependencias que instalar:
+
+```sh
+node tests/generadores.test.js        # 5000 situaciones por tipo
+node tests/generadores.test.js 20000  # o las que quieras
+npm test                              # lo mismo
+```
+
+Los tests generan miles de situaciones de cada tipo y comprueban que:
+
+- no hay errores, `NaN`, `undefined` ni números con punto decimal en los textos;
+- hay 2 o 3 opciones, sin repetir, y el índice de la correcta es válido;
+- el importe en juego es positivo;
+- **la opción marcada como correcta lo es de verdad**: la recalculan a partir de los números de la situación y comprueban que ninguna otra opción también lo es;
+- tantear funciona: redondear a medio euro, contar 10 céntimos por kilómetro, etc. lleva a la respuesta correcta.
+
+También comprueban que la partida del día es la misma para todo el mundo, que rota el tipo inicial, el formato español de euros y horas, y que la fecha es la local y no la UTC.
+
+## Publicar cambios
+
+El juego se publica con GitHub Pages desde la rama `main`, en la carpeta raíz.
+
+Al cambiar cualquier archivo del juego, **sube `VERSION` en `service-worker.js`** (`tanteo-v1` → `tanteo-v2`) para que los móviles que ya lo tienen instalado descarguen la versión nueva.
+
+## Datos guardados
+
+Todo se guarda en el `localStorage` del navegador y no sale de él:
+
+- `tanteo.dia`: las respuestas de la partida del día. Al volver ese día se ve el resumen, y una partida a medias continúa donde se dejó.
+- `tanteo.stats`: partidas jugadas, aciertos, total ahorrado y racha de días seguidos jugando.
+- `tanteo.bienvenida`: si ya se ha visto la pantalla de bienvenida.
+
+Productos, precios y tiendas son inventados.
