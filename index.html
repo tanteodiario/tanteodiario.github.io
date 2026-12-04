@@ -5,6 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Tanteo</title>
 <meta name="description" content="Tanteo: un juego diario de cuentas a ojo. Ocho situaciones del día a día, sin calculadora y sin prisa.">
+<link rel="canonical" href="https://tanteodiario.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Tanteo">
+<meta property="og:locale" content="es_ES">
+<meta property="og:url" content="https://tanteodiario.github.io/">
+<meta property="og:title" content="Tanteo · el juego diario de cuentas a ojo">
+<meta property="og:description" content="Ocho cuentas del día a día, a ojo y sin calculadora">
+<meta property="og:image" content="https://tanteodiario.github.io/icons/og-tanteo.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Logo de Tanteo, cuatro palotes tachados por uno rojo, sobre fondo amarillo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Tanteo · el juego diario de cuentas a ojo">
+<meta name="twitter:description" content="Ocho cuentas del día a día, a ojo y sin calculadora">
+<meta name="twitter:image" content="https://tanteodiario.github.io/icons/og-tanteo.png">
+<meta name="twitter:image:alt" content="Logo de Tanteo, cuatro palotes tachados por uno rojo, sobre fondo amarillo">
 <meta name="theme-color" content="#F6C844" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17140F" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,16 +35,24 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="css/estilos.css">
+<script>
+  // Tamaño de letra guardado: se aplica antes de pintar para que no dé un salto.
+  try {
+    var e = { 1: 1, 2: 1.15, 3: 1.3 }[JSON.parse(localStorage.getItem('tanteo.letra'))];
+    if (e) document.documentElement.style.setProperty('--escala', e);
+  } catch (_) {}
+</script>
 <script type="module" src="js/juego.js"></script>
 </head>
 <body>
 <main>
   <header class="top">
     <img src="icons/tanteo-logo.svg" alt="" width="58" height="58">
-    <div>
-      <h1>Tanteo</h1>
-      <p id="sub">Ocho situaciones del día a día. Echa cuentas a ojo: no hace falta calculadora.</p>
+    <h1>Tanteo</h1>
+    <div class="herr">
+      <button type="button" id="letra" class="letra" aria-label="Tamaño de letra: normal"><span class="a1" aria-hidden="true">A</span> <span class="a2" aria-hidden="true">A</span></button>
     </div>
+    <p id="sub">Ocho situaciones del día a día. Echa cuentas a ojo: no hace falta calculadora.</p>
   </header>
 
   <div id="rail" aria-hidden="true" hidden></div>

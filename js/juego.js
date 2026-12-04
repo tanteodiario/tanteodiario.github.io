@@ -15,6 +15,7 @@ const KO = ['Casi…', 'Esta vez se te escapa.', 'Ojo, que tiene trampa.'];
 const K_DIA = 'tanteo.dia';
 const K_STATS = 'tanteo.stats';
 const K_BIENVENIDA = 'tanteo.bienvenida';
+const K_LETRA = 'tanteo.letra';
 
 function leer(clave, porDefecto) {
   try {
@@ -247,7 +248,35 @@ function animar() {
   card.classList.add('in');
 }
 
+/* ---------- Tamaño de letra ---------- */
+
+const LETRAS = [
+  { escala: 1, nombre: 'normal' },
+  { escala: 1.15, nombre: 'grande' },
+  { escala: 1.3, nombre: 'muy grande' },
+];
+
+function aplicarLetra(n) {
+  const l = LETRAS[n - 1] || LETRAS[0];
+  document.documentElement.style.setProperty('--escala', String(l.escala));
+  $('#letra').setAttribute('aria-label', `Tamaño de letra: ${l.nombre}. Pulsa para cambiarlo.`);
+}
+
+const letraGuardada = () => {
+  const n = leer(K_LETRA, 1);
+  return n >= 1 && n <= LETRAS.length ? Math.floor(n) : 1;
+};
+
+function cambiarLetra() {
+  const n = (letraGuardada() % LETRAS.length) + 1;
+  guardar(K_LETRA, n);
+  aplicarLetra(n);
+}
+
 /* ---------- Eventos ---------- */
+
+$('#letra').addEventListener('click', cambiarLetra);
+aplicarLetra(letraGuardada());
 
 card.addEventListener('click', (e) => {
   const t = e.target;
@@ -275,6 +304,14 @@ else bienvenida();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./service-worker.js').catch(() => {});
+    navigator.serviceWorker
+      .register('./service-worker.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        // Una app instalada puede pasar días abierta: al volver a ella, busca versión nueva.
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
   });
 }

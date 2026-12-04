@@ -64,7 +64,8 @@ Hace falta Node 18 o posterior. No hay dependencias que instalar:
 ```sh
 node tests/generadores.test.js        # 5000 situaciones por tipo
 node tests/generadores.test.js 20000  # o las que quieras
-npm test                              # lo mismo
+node tests/web.test.js                # manifiesto, <head>, imagen para compartir y service worker
+npm test                              # todo
 ```
 
 Los tests generan miles de situaciones de cada tipo y comprueban que:
@@ -81,7 +82,15 @@ También comprueban que la partida del día es la misma para todo el mundo, que 
 
 El juego se publica con GitHub Pages desde la rama `main`, en la carpeta raíz.
 
-Al cambiar cualquier archivo del juego, **sube `VERSION` en `service-worker.js`** (`tanteo-v1` → `tanteo-v2`) para que los móviles que ya lo tienen instalado descarguen la versión nueva.
+Al cambiar cualquier archivo del juego, **sube `VERSION` en `service-worker.js`** (`tanteo-v2` → `tanteo-v3`) para que los móviles que ya lo tienen instalado descarguen la versión nueva. El service worker:
+
+- descarga los archivos sin pasar por la caché HTTP (`cache: 'reload'`) y borra las cachés `tanteo-…` de versiones anteriores al activarse;
+- pide primero a la red la página, el código y los estilos (con 4 s de margen; sin conexión, usa lo guardado), para que nunca se mezclen archivos de dos versiones;
+- la app busca versión nueva cada vez que vuelve a primer plano.
+
+Si añades un archivo `.js` o `.css`, inclúyelo en `ARCHIVOS` (los tests lo comprueban).
+
+La imagen para compartir en redes es `icons/og-tanteo.png` (1200×630). Se genera desde `icons/og-tanteo.html` con una captura de Chrome a ese tamaño.
 
 ## Datos guardados
 
@@ -90,5 +99,6 @@ Todo se guarda en el `localStorage` del navegador y no sale de él:
 - `tanteo.dia`: las respuestas de la partida del día. Al volver ese día se ve el resumen, y una partida a medias continúa donde se dejó.
 - `tanteo.stats`: partidas jugadas, aciertos, total ahorrado y racha de días seguidos jugando.
 - `tanteo.bienvenida`: si ya se ha visto la pantalla de bienvenida.
+- `tanteo.letra`: tamaño de letra elegido con el botón «A A» (1 normal, 2 grande, 3 muy grande). Se aplica con la variable CSS `--escala` en la raíz, antes de pintar.
 
 Productos, precios y tiendas son inventados.

@@ -16,6 +16,8 @@ Colores: amarillo `#F6C844`, tinta `#1B1712`, rojo `#CF2236`.
 | `png/icon-16.png` … `png/icon-512.png` | Iconos PNG redondeados |
 | `png/apple-touch-icon.png` | Icono de 180 px para la pantalla de inicio del iPhone |
 | `png/icon-maskable-192.png`, `png/icon-maskable-512.png` | Iconos maskable para Android |
+| `og-tanteo.png` | Imagen de 1200×630 para la vista previa al compartir (Open Graph y Twitter) |
+| `og-tanteo.html` | Fuente de la imagen anterior: ábrela en Chrome a 1200×630 y haz una captura |
 
 ## Instrucciones para Claude Code
 

@@ -2,7 +2,7 @@
 // Guarda el juego para que funcione sin conexión.
 // Al cambiar cualquier archivo del juego, sube VERSION para que se renueve la caché.
 
-const VERSION = 'tanteo-v1';
+const VERSION = 'tanteo-v2';
 const FUENTES = 'tanteo-fuentes-v1';
 
 const ARCHIVOS = [
@@ -22,11 +22,16 @@ const ARCHIVOS = [
   './icons/png/icon-maskable-512.png',
 ];
 
+// Lo que cambia entre versiones (página, código, estilos) se pide primero a la red,
+// para que nunca se mezclen archivos de dos versiones. Los iconos, primero a la caché.
+const CODIGO = /\.(html|js|css|webmanifest)$|\/$/;
+
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(VERSION)
-      .then((c) => c.addAll(ARCHIVOS))
+      // cache: 'reload' salta la caché HTTP del navegador: se guarda la versión recién publicada.
+      .then((c) => c.addAll(ARCHIVOS.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -35,10 +40,26 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((claves) => Promise.all(claves.filter((k) => k !== VERSION && k !== FUENTES).map((k) => caches.delete(k))))
+      .then((claves) =>
+        Promise.all(claves.filter((k) => k.startsWith('tanteo-') && k !== VERSION && k !== FUENTES).map((k) => caches.delete(k))),
+      )
       .then(() => self.clients.claim()),
   );
 });
+
+// Red con límite de tiempo: con mala cobertura, a los 4 s se usa lo guardado.
+function primeroLaRed(req, clave) {
+  const red = fetch(req).then((r) => {
+    if (r.ok) {
+      const copia = r.clone();
+      caches.open(VERSION).then((c) => c.put(clave, copia));
+    }
+    return r;
+  });
+  const guardada = () => caches.match(clave, { ignoreSearch: true });
+  const espera = new Promise((ok) => setTimeout(ok, 4000)).then(guardada);
+  return Promise.race([red.catch(guardada), espera.then((r) => r || red)]).then((r) => r || red);
+}
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -64,22 +85,15 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin !== self.location.origin) return;
 
-  // Páginas: primero la red (para recoger cambios) y, sin conexión, la copia guardada.
   if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((r) => {
-          if (r.ok) {
-            const copia = r.clone();
-            caches.open(VERSION).then((c) => c.put('./index.html', copia));
-          }
-          return r;
-        })
-        .catch(() => caches.match('./index.html')),
-    );
+    e.respondWith(primeroLaRed(new Request(url.origin + url.pathname, { cache: 'no-cache' }), './index.html'));
     return;
   }
 
-  // Resto de archivos del juego: primero la caché.
+  if (CODIGO.test(url.pathname)) {
+    e.respondWith(primeroLaRed(new Request(req.url, { cache: 'no-cache' }), req));
+    return;
+  }
+
   e.respondWith(caches.match(req).then((r) => r || fetch(req)));
 });
