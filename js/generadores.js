@@ -10,86 +10,11 @@
 //   datos: los números de la partida, para que los tests recalculen la respuesta.
 // Los textos son HTML generado aquí mismo: no entra nada del usuario.
 
-import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pct, pc, fN, hm, mayus, rngDe, NBSP } from './azar.js';
+import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, NBSP } from './azar.js';
+import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
+import { ABC, E, mezclar, hastaQue, franjas, paso, pasoFinal, rangoDeslizador } from './comun.js';
 
-const ABC = 'ABC';
-const E = NBSP + '€';
-
-// Baraja opciones y valores a la vez y devuelve el índice correcto ya barajado.
-function mezclar(R, opts, valores, ok) {
-  const idx = shuf(R, opts.map((_, i) => i));
-  return { opts: idx.map((i) => opts[i]), valores: idx.map((i) => valores[i]), ok: idx.indexOf(ok) };
-}
-
-// Repite un intento hasta que devuelva algo. Si no lo consigue, avisa (lo cazan los tests).
-function hastaQue(intento, max = 4000) {
-  for (let k = 0; k < max; k++) {
-    const r = intento(k);
-    if (r) return r;
-  }
-  throw new Error('Generador sin solución tras ' + max + ' intentos');
-}
-
-/* ---------- Preguntas de tres franjas ---------- */
-
-// Opciones en orden fijo (de la más favorable a la menos); valores = claves de franja.
-function franjas(lista, clave) {
-  return { opts: lista.map((f) => f.t), valores: lista.map((f) => f.k), ok: lista.findIndex((f) => f.k === clave) };
-}
-
-/* ---------- Ayuda paso a paso ---------- */
-
-// Un paso con tres opciones: la buena y dos de las otras que se lean distinto.
-function paso(R, q, buena, otras, f, exp) {
-  const vistos = new Set([f(buena)]);
-  const vals = [buena];
-  const reserva = typeof buena === 'number' ? [buena * 2, buena / 2, buena * 1.5, buena + 1, buena + 3] : [];
-  for (const x of [...otras, ...reserva]) {
-    if (vals.length === 3) break;
-    if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) continue;
-    const t = f(x);
-    if (vistos.has(t)) continue;
-    vistos.add(t);
-    vals.push(x);
-  }
-  return { q, ...mezclar(R, vals.map(f), vals, 0), exp };
-}
-
-// El último paso repite la pregunta de la situación, ya con las cuentas hechas.
-const pasoFinal = (q, r, exp) => ({ q, opts: r.opts, valores: r.valores, ok: r.ok, exp });
-
-/* ---------- Deslizador ---------- */
-
-// Rango cómodo para estimar `valor`: la respuesta no cae ni en el centro ni en un extremo,
-// y el punto de partida (el centro) está lejos de ella para que no puntúe sin moverlo.
-// `base` es la cantidad sobre la que se mide el error (el propio valor, o la duración del viaje).
-export function rangoDeslizador(R, valor, base, paso, { anchoRel = [1.2, 1.6], minimo = 0, maximo = Infinity } = {}) {
-  return hastaQue(() => {
-    const ancho = Math.max(paso * 10, Math.round((base * (anchoRel[0] + R() * (anchoRel[1] - anchoRel[0]))) / paso) * paso);
-    const f = pick(R, [0.2, 0.25, 0.3, 0.7, 0.75, 0.8]) + (R() - 0.5) * 0.06;
-    const min = Math.round((valor - f * ancho) / paso) * paso;
-    const max = min + ancho;
-    const inicio = min + Math.round(ancho / 2 / paso) * paso;
-    if (min < minimo || max > maximo) return null;
-    if (valor < min + 2 * paso || valor > max - 2 * paso) return null;
-    if (Math.abs(inicio - valor) < 0.2 * base) return null;
-    return { min: r2(min), max: r2(max), paso, inicio: r2(inicio) };
-  });
-}
-
-// Puntuación por cercanía: hasta un 5 % de error, todo; hasta un 15 %, la mitad; más, nada.
-export function puntuarDeslizador(d, x) {
-  const err = Math.abs(x - d.valor) / d.base;
-  if (err <= 0.05 + 1e-9) return { nivel: 'clavado', factor: 1 };
-  if (err <= 0.15 + 1e-9) return { nivel: 'cerca', factor: 0.5 };
-  return { nivel: 'lejos', factor: 0 };
-}
-
-// Texto de un valor del deslizador, para verlo y para el lector de pantalla.
-export function textoDeslizador(tipo, x) {
-  if (tipo === 'hora') return { ver: hm(x), leer: 'las ' + hm(x) };
-  return { ver: eur(x), leer: fmt(r2(x)).replace('−', 'menos ') + ' euros' };
-}
+export { puntuarDeslizador, textoDeslizador, rangoDeslizador } from './comun.js';
 
 /* ======================================================================
    1 · El más barato
@@ -813,27 +738,72 @@ export const TYPES = [
   ['llego', '¿Llego?', gLlego],
   ['cuota', 'Cuota o por uso', gCuota],
   ['pena', '¿Merece la pena?', gPena],
+  ['ticket', 'Ticket con trampa', gTicket],
+  ['factura', 'La factura', gFactura],
+  ['viajar', 'De viaje', gViajar],
+  ['etiquetas', 'Las etiquetas del súper', gEtiquetas],
+  ['apuestas', '¿Me la juego?', gApuestas],
 ];
+const POR_ID = Object.fromEntries(TYPES.map((t) => [t[0], t]));
+export const TIPO_PESETAS = ['pesetas', 'Día de pesetas', gPesetas];
+export const RONDAS = 8;
 
 // Tipos que tienen versión con deslizador. En cada partida, 2 de ellos la usan.
 export const CON_DESLIZADOR = ['cubero', 'llego', 'pena', 'escote'];
 export const DESLIZADORES_POR_PARTIDA = 2;
 
-// Orden de tipos: en la partida del día, el día n empieza por el tipo n mod 8.
-export function ordenDeTipos({ diaria, dia, semilla }) {
-  if (diaria) return TYPES.map((_, j) => TYPES[(((dia + j) % 8) + 8) % 8]);
-  return shuf(rngDe(semilla + '-orden'), TYPES);
+// Rotación de la partida del día: el día n juega las 8 posiciones seguidas de esta rueda
+// que empiezan en 8·n (mod 13). Los 5 tipos que se quedan fuera un día son justo
+// los primeros del día siguiente, así que ninguno descansa más de un día seguido
+// (dos, como mucho, en un Día de pesetas). Los tipos con deslizador van separados
+// (posiciones 0, 3, 6 y 9) para que cada día haya al menos dos.
+export const RUEDA = ['cubero', 'barato', 'ticket', 'escote', 'chollo', 'factura', 'llego', 'seis', 'viajar', 'pena', 'etiquetas', 'cuota', 'apuestas'];
+
+const mod = (a, n) => ((a % n) + n) % n;
+
+// Posiciones de la ventana del día que se pueden quitar el Día de pesetas sin que
+// ningún tipo pase más de dos días seguidos fuera (ver tests).
+const QUITABLES = [7, 6, 5, 2, 1, 0];
+
+// Tipos de la partida del día n (ids, ya en el orden en que se juegan).
+export function tiposDelDia(dia) {
+  const n = RUEDA.length;
+  const ini = mod(RONDAS * dia, n);
+  let ids = Array.from({ length: RONDAS }, (_, k) => RUEDA[mod(ini + k, n)]);
+  if (esDiaDePesetas(dia)) {
+    const cuantas = rngDe('tanteo-pesetas-' + dia)() < 0.5 ? 2 : 3;
+    const fuera = QUITABLES.map((k) => ids[k]).filter((id) => !CON_DESLIZADOR.includes(id)).slice(0, cuantas);
+    ids = ids.filter((id) => !fuera.includes(id));
+    ids.push(...Array.from({ length: cuantas }, (_, k) => 'pesetas-' + (k + 1)));
+  }
+  return shuf(rngDe('tanteo-orden-' + dia), ids);
 }
 
-// Las 8 rondas de una partida. Cada tipo usa su propia semilla derivada.
-export function crearRondas({ diaria, dia, semilla }) {
+// Tipos de una partida libre: 8 al azar, con al menos 2 que admitan deslizador.
+// `insistir`: ids que deben salir sí o sí (el punto flojo del jugador).
+export function tiposLibres(semilla, insistir = []) {
+  const R = rngDe(semilla + '-orden');
+  return hastaQue(() => {
+    const resto = shuf(R, TYPES.map((t) => t[0]).filter((id) => !insistir.includes(id)));
+    const ids = shuf(R, [...insistir, ...resto.slice(0, RONDAS - insistir.length)]);
+    return ids.filter((id) => CON_DESLIZADOR.includes(id)).length >= DESLIZADORES_POR_PARTIDA ? ids : null;
+  });
+}
+
+// Las rondas de una partida. Cada una usa su propia semilla derivada.
+// Las de pesetas se llaman «pesetas-1», «pesetas-2»…, todas del tipo «pesetas».
+export function crearRondas({ diaria, dia, semilla, insistir = [] }) {
   const base = diaria ? 'tanteo-' + dia : semilla;
-  const tipos = ordenDeTipos({ diaria, dia, semilla: base });
-  const candidatos = tipos.map((t) => t[0]).filter((id) => CON_DESLIZADOR.includes(id));
+  const ids = diaria ? tiposDelDia(dia) : tiposLibres(base, insistir);
+  const candidatos = ids.filter((id) => CON_DESLIZADOR.includes(id));
   const desl = shuf(rngDe(base + '-deslizador'), candidatos).slice(0, DESLIZADORES_POR_PARTIDA);
-  return tipos.map(([id, name, g]) => ({
-    id,
-    name,
-    ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones' }),
-  }));
+  const variantesPta = shuf(rngDe(base + '-pesetas'), [0, 1, 2]);
+  return ids.map((id) => {
+    if (id.startsWith('pesetas-')) {
+      const k = Number(id.slice(8)) - 1;
+      return { id, tipo: 'pesetas', name: TIPO_PESETAS[1], ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k] }) };
+    }
+    const [, name, g] = POR_ID[id];
+    return { id, tipo: id, name, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones' }) };
+  });
 }

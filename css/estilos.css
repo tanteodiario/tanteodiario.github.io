@@ -144,6 +144,15 @@ main {
 .letra .a1 { font-size: 14px; }
 .letra .a2 { font-size: 22px; }
 
+#aviso {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 0.9375rem;
+}
+
 #rail {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));

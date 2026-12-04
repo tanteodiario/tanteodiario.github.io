@@ -2,7 +2,7 @@
 // Estado de la partida, interfaz, puntuación, guardado y compartir.
 
 import { crearRondas, puntuarDeslizador, textoDeslizador } from './generadores.js';
-import { eur, fmt, pick, rngDe, numeroDeDia, fechaLarga } from './azar.js';
+import { eur, fmt, pick, rngDe, numeroDeDia, fechaLarga, esDiaDePesetas } from './azar.js';
 import { CLAVES, migrarDia, migrarStats, sumarPartida, rachaVigente, rondasConGuardadas, puntoDe, ganadoDe, escapadoDe } from './datos.js';
 
 const $ = (s) => document.querySelector(s);
@@ -67,9 +67,11 @@ function iniciarDiaria() {
     rondas: previa ? rondasConGuardadas(nuevas, previa.res) : nuevas,
     res: previa ? previa.res : [],
     terminada: Boolean(previa && previa.terminada),
+    pesetas: esDiaDePesetas(dia),
   };
   G.i = Math.min(G.res.length, 7);
   $('#sub').textContent = `Partida del ${G.fecha}: ocho situaciones del día a día. Echa cuentas a ojo; no hace falta calculadora.`;
+  aviso(G.pesetas ? 'Hoy es <b>Día de pesetas</b>: algunas cuentas son de las de antes. 1 € = 166,386 pesetas.' : '');
   if (G.terminada || G.res.length === 8) final();
   else dibujar();
 }
@@ -83,6 +85,7 @@ function iniciarLibre() {
     terminada: false,
   };
   $('#sub').textContent = 'Partida libre: ocho situaciones nuevas, en otro orden.';
+  aviso('');
   dibujar();
   irArriba();
 }
@@ -92,6 +95,12 @@ function guardarDiaria() {
 }
 
 /* ---------- Interfaz ---------- */
+
+// Cabecera especial de la partida (Día de pesetas, dificultad del día…). HTML propio.
+function aviso(html) {
+  $('#aviso').innerHTML = html;
+  $('#aviso').hidden = !html;
+}
 
 const claseRes = (r) => (puntoDe(r) === 1 ? 'ok' : puntoDe(r) > 0 ? 'medio' : 'ko');
 
@@ -142,7 +151,7 @@ function moverDeslizador() {
 // Guarda el resultado de la ronda actual y, si era la última, cierra la partida.
 function anotar(resultado) {
   const r = G.rondas[G.i];
-  G.res[G.i] = { id: r.id, name: r.name, stake: r.stake, ...resultado };
+  G.res[G.i] = { id: r.id, tipo: r.tipo || r.id, name: r.name, stake: r.stake, ...resultado };
   if (G.res.length === 8 && G.res.every(Boolean)) {
     G.terminada = true;
     guardar(CLAVES.stats, sumarPartida(leerStats(), G));
@@ -314,7 +323,7 @@ function bienvenida() {
 function textoResultado() {
   const url = location.origin + location.pathname;
   const cuadro = (r) => ({ ok: '🟦', medio: '🟨', ko: '🟥' })[claseRes(r)];
-  return `Tanteo · ${G.diaria ? G.fecha : 'partida libre'}\n${G.res.map(cuadro).join('')}\nAhorrado: ${eur(ahorrado(G))}\n${url}`;
+  return `Tanteo · ${G.diaria ? G.fecha + (G.pesetas ? ' · Día de pesetas' : '') : 'partida libre'}\n${G.res.map(cuadro).join('')}\nAhorrado: ${eur(ahorrado(G))}\n${url}`;
 }
 
 function mostrarTexto(t) {

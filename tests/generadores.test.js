@@ -3,8 +3,9 @@
 // Genera miles de situaciones por tipo y comprueba que son correctas,
 // recalculando la respuesta buena a partir de los números de cada partida.
 
-import { TYPES, crearRondas, ordenDeTipos, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador } from '../js/generadores.js';
-import { rngDe, eur, hm, fN, pc, claveDeFecha, numeroDeDia, fechaLarga } from '../js/azar.js';
+import { TYPES, crearRondas, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador } from '../js/generadores.js';
+import { gPesetas } from '../js/mas-situaciones.js';
+import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana } from '../js/azar.js';
 
 const POR_TIPO = Number(process.argv[2]) || 5000;
 let fallos = 0;
@@ -24,6 +25,14 @@ function ok(cond, msg, ctx) {
 const casi = (a, b, tol = 0.005) => Math.abs(a - b) <= tol;
 const texto = (html) => String(html).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 const MALO = /NaN|undefined|null|Infinity|\[object/;
+// Combinaciones C(n, k), para recalcular las probabilidades de las loterías.
+function comb(n, k) {
+  let r = 1;
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+  return Math.round(r);
+}
+const PTA = 166.386; // cambio fijo oficial: 1 € = 166,386 pesetas
+
 const igual = (a, b) => (typeof a === 'number' && typeof b === 'number' ? casi(a, b) : a === b);
 const argmin = (xs) => xs.indexOf(Math.min(...xs));
 
@@ -70,6 +79,31 @@ const CORRECTA = {
   },
   plazos: (d) => Math.round(d.n * d.q * 100) / 100 - d.C,
   'plazos-desl': (d) => Math.round(d.n * d.q * 100) / 100 - d.C,
+  ticket: (d) => {
+    const c = (x) => Math.round(x * 100);
+    const debido = d.compra.reduce((s, p) => s + c(p.q * p.u) - (p.promo ? c(p.u) : 0) - (p.dto ? c((p.u * p.dto) / 100) : 0), 0);
+    const err = c(d.total) - debido;
+    return err === 0 ? 'bien' : err > 0 ? 'mas' : 'menos';
+  },
+  aparato: (d) => (d.P / 1000) * d.t * d.p,
+  estufa: (d) => (d.P / 1000) * d.h * d.d * d.p,
+  espera: (d) => ((d.P * 24 * 365) / 1000) * d.p,
+  lavadora: (d) => (d.P / 1000) * d.t * d.n * 4 * (d.pp - d.pv),
+  moneda: (d) => d.pr / d.tasa,
+  grados: (d) => ((d.F - 32) * 5) / 9,
+  millas: (d) => d.mi * 1.609344,
+  pulgadas: (d) => d.pu * 2.54,
+  racion: (d) => (d.a * 100) / d.rac,
+  raciones: (d) => d.P / d.s,
+  yogur: (d) => Math.min(...d.az.map((a, j) => (a * 100) / d.tam[j])),
+  semanas: () => comb(49, 6) / 52,
+  caras: () => Math.round(Math.log2(comb(49, 6))),
+  gordo: () => 100000,
+  euromillones: () => (comb(50, 5) * comb(12, 2)) / comb(49, 6),
+  gasto: (d) => d.w * 52 * d.Y,
+  'pta-eur': (d) => d.P / PTA,
+  'eur-pta': (d) => d.E * PTA,
+  'pta-compara': (d) => d.E / (d.P / PTA),
 };
 
 // Orden fijo de las preguntas de tres franjas (de la más favorable a la menos).
@@ -79,6 +113,7 @@ const ORDEN_FRANJAS = {
   autobus: ['sobra', 'justo', 'falta'],
   gimnasio: ['cuota', 'igual', 'sueltas'],
   gasolinera: ['ahorro', 'igual', 'pierdo'],
+  ticket: ['bien', 'mas', 'menos'],
 };
 
 /* ---------- Reglas de cada variante: respuestas claras y que el tanteo lleve a ellas ---------- */
@@ -130,6 +165,28 @@ const REGLAS = {
     const r = d.P2 / (d.S * 1.2) / (d.P / d.S);
     ok(lejosDe(r, [0.97, 1.03], 0.03), 'más gratis: diferencia cerca del 3 %', { ...d, r });
   },
+  ticket: (d) => {
+    ok(d.lineas.length >= 6 && d.lineas.length <= 9, 'ticket: no tiene 6–9 líneas', d);
+    const debido = d.compra.reduce((s, p) => s + p.q * p.u - (p.promo ? p.u : 0) - (p.dto ? Math.round(p.u * p.dto) / 100 : 0), 0);
+    const err = d.total - debido;
+    if (d.error === 'bien') ok(Math.abs(err) < 0.005, 'ticket: el ticket «bien» tiene error', { ...d, err });
+    else {
+      ok(Math.abs(err) >= 0.5 - 1e-9, 'ticket: error demasiado pequeño', { ...d, err });
+      ok(casi(d.X, Math.abs(err)), 'ticket: la cantidad de las opciones no es el error', { ...d, err });
+    }
+    if (d.error === 'doble') ok(new Set(d.lineas.map((l) => l.n)).size === d.lineas.length - 1, 'ticket: no hay exactamente una línea repetida', d);
+    if (d.error !== 'doble') ok(new Set(d.lineas.map((l) => l.n)).size === d.lineas.length, 'ticket: línea repetida sin querer', d);
+    const suma = d.lineas.reduce((s, l) => s + l.imp, 0);
+    ok(d.error === 'total' || casi(suma, d.total), 'ticket: el total no es la suma de las líneas', d);
+  },
+  grados: (d) => {
+    const exacta = ((d.F - 32) * 5) / 9;
+    ok(Math.abs((d.F - 30) / 2 - exacta) <= 3, 'grados: el truco de restar 30 y dividir entre 2 se aleja', d);
+  },
+  'pta-compara': (d) => {
+    const v = d.E / (d.P / PTA);
+    ok(Math.abs(v - Math.round(v * 2) / 2) <= 0.15, 'pesetas: la comparación no es clara', { ...d, v });
+  },
 };
 
 /* ---------- Comprobaciones comunes ---------- */
@@ -137,7 +194,11 @@ const REGLAS = {
 function textosLimpios(partes, tipo, ctx) {
   const todo = partes.join(' | ');
   ok(!MALO.test(todo), `${tipo}: texto con NaN/undefined/null`, { ...ctx, todo: todo.match(/.{0,40}(NaN|undefined|null|Infinity|\[object).{0,40}/)?.[0] });
-  ok(!/\d\.\d/.test(texto(todo).replace(/\d\.\d+ ?ud\./g, '')), `${tipo}: número con punto decimal`, { ...ctx, t: texto(todo).match(/.{0,30}\d\.\d.{0,30}/)?.[0] });
+  // Los puntos de miles («13.983.816», «2.000 W») sí valen; un punto decimal, no.
+  const t = texto(todo)
+    .replace(/\d\.\d+ ?ud\./g, '')
+    .replace(/\b\d{1,3}(?:\.\d{3})+(?![\d.]*\d)/g, (m) => m.replace(/\./g, ''));
+  ok(!/\d\.\d/.test(t), `${tipo}: número con punto decimal`, { ...ctx, t: t.match(/.{0,30}\d\.\d.{0,30}/)?.[0] });
 }
 
 function opcionesBien(p, tipo, ctx) {
@@ -256,6 +317,17 @@ for (const [id, , gen] of TYPES) {
   }
 }
 
+for (let variante = 0; variante < 3; variante++) {
+  for (let k = 0; k < POR_TIPO; k++) {
+    const semilla = `test-pesetas-${variante}-${k}`;
+    try {
+      comprobar(gPesetas(rngDe(semilla), { variante }), 'pesetas', semilla);
+    } catch (e) {
+      falla(`pesetas: error al generar: ${e.message}`, { semilla });
+    }
+  }
+}
+
 // Cada franja sale con una frecuencia razonable (ni nunca ni casi siempre).
 for (const [v, cuenta] of Object.entries(franjasVistas)) {
   const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
@@ -285,25 +357,63 @@ ok(textoDeslizador('hora', 545).leer === 'las 9:05', 'deslizador: aria-valuetext
 
 /* ---------- 3. Partidas completas ---------- */
 
-for (let dia = 20000; dia < 20400; dia++) {
+// Un año entero de partidas del día (y unos cuantos días más).
+const D0 = numeroDeDia(new Date(2026, 0, 1));
+const fuera = Object.fromEntries(TYPES.map((t) => [t[0], 0]));
+let peorDescanso = 0;
+for (let dia = D0 - 30; dia < D0 + 400; dia++) {
   const a = crearRondas({ diaria: true, dia });
-  const b = crearRondas({ diaria: true, dia });
+  const ids = a.map((r) => r.id);
+  const normales = a.filter((r) => r.tipo !== 'pesetas').map((r) => r.tipo);
   ok(a.length === 8, 'partida: no tiene 8 situaciones', { dia });
-  ok(new Set(a.map((r) => r.id)).size === 8, 'partida: tipos repetidos', { dia });
-  ok(a[0].id === TYPES[dia % 8][0], 'partida del día: no empieza por el tipo n mod 8', { dia, primero: a[0].id });
-  ok(JSON.stringify(a) === JSON.stringify(b), 'partida del día: no es la misma para todos', { dia });
-  ok(a.filter((r) => r.deslizador).length === 2, 'partida: no tiene 2 deslizadores', { dia });
+  ok(new Set(ids).size === 8, 'partida: ids repetidos', { dia, ids });
+  ok(new Set(normales).size === normales.length, 'partida: un tipo se repite', { dia, ids });
+  ok(JSON.stringify(a) === JSON.stringify(crearRondas({ diaria: true, dia })), 'partida del día: no es la misma para todos', { dia });
+  ok(JSON.stringify(tiposDelDia(dia)) === JSON.stringify(ids), 'partida del día: tiposDelDia no coincide', { dia });
+  ok(a.filter((r) => r.deslizador).length === 2, 'partida: no tiene 2 deslizadores', { dia, ids });
+  const pesetas = a.filter((r) => r.tipo === 'pesetas');
+  if (esDiaDePesetas(dia)) {
+    ok(pesetas.length >= 2 && pesetas.length <= 3, 'Día de pesetas: no tiene 2 o 3 situaciones con pesetas', { dia, ids });
+    ok(new Set(pesetas.map((r) => r.datos.variante)).size === pesetas.length, 'Día de pesetas: variantes repetidas', { dia });
+  } else ok(pesetas.length === 0, 'pesetas fuera del primer domingo', { dia, ids });
+  // Rotación justa: ningún tipo se queda fuera más de 2 días seguidos.
+  for (const id of Object.keys(fuera)) {
+    fuera[id] = ids.includes(id) ? 0 : fuera[id] + 1;
+    peorDescanso = Math.max(peorDescanso, fuera[id]);
+    ok(fuera[id] <= 2, 'rotación: un tipo lleva más de 2 días fuera', { dia, id, dias: fuera[id] });
+  }
 }
+ok(new Set(RUEDA).size === TYPES.length && RUEDA.every((id) => TYPES.some((t) => t[0] === id)), 'rotación: la rueda no tiene todos los tipos una vez');
+console.log(`Rotación: como mucho ${peorDescanso} días seguidos fuera.`);
+
+// Día de pesetas: el primer domingo de cada mes, comprobado a mano con el calendario local.
+for (let y = 2024; y <= 2040; y++) {
+  for (let m = 0; m < 12; m++) {
+    const diasMes = new Date(y, m + 1, 0).getDate();
+    let primero = null;
+    for (let d = 1; d <= diasMes; d++) {
+      const f = new Date(y, m, d, 12);
+      const n = numeroDeDia(f);
+      ok(diaDeLaSemana(n) === f.getDay(), 'diaDeLaSemana no coincide con el calendario', { y, m, d });
+      if (f.getDay() === 0 && primero === null) primero = d;
+      ok(esDiaDePesetas(n) === (d === primero), 'Día de pesetas mal detectado', { y, m: m + 1, d, primero });
+    }
+  }
+}
+ok(esDiaDePesetas(numeroDeDia(new Date(2026, 11, 6))) && !esDiaDePesetas(numeroDeDia(new Date(2026, 11, 13))), 'Día de pesetas: diciembre de 2026');
+ok(esDiaDePesetas(numeroDeDia(new Date(2027, 7, 1))) && !esDiaDePesetas(numeroDeDia(new Date(2027, 7, 8))), 'Día de pesetas: 1 de agosto de 2027 (domingo y día 1)');
 
 const ordenes = new Set();
 for (let k = 0; k < 300; k++) {
   const r = crearRondas({ diaria: false, semilla: 'libre-' + k });
-  ok(new Set(r.map((x) => x.id)).size === 8, 'partida libre: tipos repetidos', { k });
+  ok(r.length === 8 && new Set(r.map((x) => x.id)).size === 8, 'partida libre: tipos repetidos', { k });
   ok(r.filter((x) => x.deslizador).length === 2, 'partida libre: no tiene 2 deslizadores', { k });
+  ok(!r.some((x) => x.tipo === 'pesetas'), 'partida libre: con pesetas', { k });
   ordenes.add(r.map((x) => x.id).join(','));
+  const ins = [TYPES[k % TYPES.length][0]];
+  ok(tiposLibres('libre-ins-' + k, ins).includes(ins[0]), 'partida libre: no incluye el tipo a reforzar', { k, ins });
 }
-ok(ordenes.size > 50, 'partida libre: el orden apenas cambia', { distintos: ordenes.size });
-ok(ordenDeTipos({ diaria: true, dia: -3 }).length === 8, 'orden: falla con días negativos');
+ok(ordenes.size > 250, 'partida libre: se repiten demasiado', { distintos: ordenes.size });
 
 /* ---------- 4. Formato español ---------- */
 
@@ -311,6 +421,7 @@ const NB = '\u00a0';
 ok(eur(23.4) === `23,40${NB}€`, 'eur(23.4)', { r: eur(23.4) });
 ok(eur(0.1 + 0.2) === `0,30${NB}€`, 'eur(0.1+0.2)', { r: eur(0.1 + 0.2) });
 ok(eur(1.005) === `1,01${NB}€`, 'eur(1.005) redondea mal', { r: eur(1.005) });
+ok(eur(1234.5) === `1.234,50${NB}€` && miles(13983816) === '13.983.816' && miles(999) === '999' && miles(1996.634, 2) === '1.996,63', 'miles', { r: [eur(1234.5), miles(13983816)] });
 ok(hm(9 * 60 + 5) === '9:05', 'hm 9:05', { r: hm(545) });
 ok(hm(24 * 60 + 10) === '0:10', 'hm pasa de medianoche', { r: hm(1450) });
 ok(fN(1.5) === '1,5' && fN(0.25) === '0,25' && fN(3) === '3', 'fN', { r: [fN(1.5), fN(0.25), fN(3)] });

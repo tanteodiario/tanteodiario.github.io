@@ -57,8 +57,15 @@ export const NBSP = ' ';
 // Número con coma decimal y d decimales.
 export const fmt = (x, d = 2) => x.toFixed(d).replace('.', ',').replace('-', '−');
 
-// Euros: «12,40 €» con espacio no separable.
-export const eur = (x) => fmt(r2(x)) + NBSP + '€';
+// Número con punto de miles y coma decimal: 13983816 → «13.983.816», 1996.6 → «1.996,60» (d = 2).
+export function miles(x, d = 0) {
+  const [ent, dec] = Math.abs(x).toFixed(d).split('.');
+  const conPuntos = ent.length > 3 ? ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ent;
+  return (x < 0 && Number(ent + (dec || '')) !== 0 ? '−' : '') + conPuntos + (dec ? ',' + dec : '');
+}
+
+// Euros: «12,40 €» o «1.234,50 €», con espacio no separable.
+export const eur = (x) => miles(r2(x), 2) + NBSP + '€';
 
 // Euros por unidad: con tres decimales si es menos de un euro.
 export const eurU = (x) => fmt(x, x < 1 ? 3 : 2) + NBSP + '€';
@@ -104,3 +111,12 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 
 // «3 de diciembre».
 export const fechaLarga = (fecha = new Date()) => `${fecha.getDate()} de ${MESES[fecha.getMonth()]}`;
+
+// A partir del número de día (ver numeroDeDia), sin depender de la zona horaria.
+const deDia = (dia) => new Date(dia * 864e5);
+export const fechaLargaDeDia = (dia) => `${deDia(dia).getUTCDate()} de ${MESES[deDia(dia).getUTCMonth()]}`;
+// 0 = domingo, 1 = lunes … 6 = sábado.
+export const diaDeLaSemana = (dia) => deDia(dia).getUTCDay();
+export const NOMBRE_DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// El primer domingo de cada mes es «Día de pesetas».
+export const esDiaDePesetas = (dia) => diaDeLaSemana(dia) === 0 && deDia(dia).getUTCDate() <= 7;

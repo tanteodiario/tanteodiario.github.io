@@ -6,8 +6,9 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 
 ## Cómo se juega
 
-- Cada partida tiene **8 situaciones**, una de cada tipo.
-- La **partida del día** es igual para todo el mundo en la misma fecha. Cada día empieza por un tipo distinto.
+- Cada partida tiene **8 situaciones** de 8 tipos distintos, elegidos entre 13.
+- La **partida del día** es igual para todo el mundo en la misma fecha. Los tipos rotan: ninguno se queda fuera más de dos días seguidos.
+- El **primer domingo de cada mes es «Día de pesetas»**: 2 o 3 situaciones van en pesetas (1 € = 166,386 pta).
 - Al terminarla puedes jugar **partidas libres**, con situaciones y orden al azar.
 - Si aciertas, lo que había en juego se suma a **«Ahorrado»**. Si fallas, va a **«Se te escapa»**.
 - Las preguntas de «¿sí o no?» tienen **tres franjas** («con margen», «muy justo», «no»), con la respuesta siempre lejos de las fronteras, para que no se acierte por chiripa.
@@ -21,7 +22,7 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
   Ahorrado: 23,40 €
   ```
 
-### Los 8 tipos de situación
+### Los 13 tipos de situación
 
 | # | Tipo | De qué va |
 |---|---|---|
@@ -33,6 +34,11 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 | 6 | ¿Llego? | Llegar al autobús o calcular a qué hora llega el tren |
 | 7 | Cuota o por uso | Gimnasio, bonos de metro y abonos |
 | 8 | ¿Merece la pena? | Desviarse a una gasolinera más barata o pagar a plazos |
+| 9 | Ticket con trampa | ¿Te han cobrado bien? Productos repetidos, ofertas sin aplicar, descuentos o totales que no cuadran (y tickets que están bien) |
+| 10 | La factura | Lo que cuesta usar un aparato: vatios ÷ 1.000 × horas = kWh |
+| 11 | De viaje | Cambio de moneda, Fahrenheit, millas y pulgadas a ojo |
+| 12 | Las etiquetas del súper | Por ración frente a por 100 g, raciones de verdad, qué yogur lleva menos azúcar |
+| 13 | ¿Me la juego? | Loterías con sus probabilidades reales (Primitiva 1 entre 13.983.816, Gordo 1 entre 100.000…), sin animar a apostar |
 
 ## Estructura
 
@@ -42,6 +48,8 @@ manifest.webmanifest    Manifiesto de la PWA (instalable)
 service-worker.js       Caché para jugar sin conexión
 css/estilos.css         Estilos (modo claro y oscuro)
 js/azar.js              Azar con semilla, formato español y fechas locales
+js/comun.js             Piezas comunes: opciones, franjas, pasos y deslizador
+js/mas-situaciones.js   Tipos 9 a 13 y las situaciones del Día de pesetas
 js/generadores.js       Un generador por tipo de situación (con su deslizador y su ayuda paso a paso)
 js/datos.js             Formato de lo guardado y migración desde versiones anteriores
 js/juego.js             Estado, interfaz, puntuación, guardado y compartir

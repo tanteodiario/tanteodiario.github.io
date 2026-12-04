@@ -7,7 +7,8 @@
 //   tanteo.stats = { jugadas, aciertos, ahorrado, racha, mejorRacha, ultimoDia }
 // Formato 2:
 //   tanteo.dia   = { v: 2, dia, res: [Resultado], terminada }
-//   Resultado    = { id, name, ok, punto (1 | 0,5 | 0), gana (euros), stake, j? | x? }
+//   Resultado    = { id, tipo, name, ok, punto (1 | 0,5 | 0), gana (euros), stake, j? | x? }
+//                  (id es único en la partida; tipo agrupa, p. ej. «pesetas-1» y «pesetas-2» son del tipo «pesetas»)
 //   tanteo.stats = { v: 2, ...lo de antes }  (los campos nuevos se añaden con valores por defecto)
 
 import { TYPES } from './generadores.js';
@@ -41,6 +42,7 @@ function tipoV1(dia, j) {
 // Un resultado de cualquier versión → formato 2.
 function resultado(r, dia, j, v) {
   const base = v >= 2 ? { id: r.id, name: r.name } : tipoV1(dia, j);
+  base.tipo = v >= 2 && typeof r.tipo === 'string' ? r.tipo : base.id;
   const stake = num(r.stake);
   const punto = num(r.punto, r.ok ? 1 : 0);
   const out = { ...base, ok: punto === 1, punto, gana: num(r.gana, r.ok ? stake : 0), stake };
