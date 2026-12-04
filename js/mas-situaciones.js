@@ -6,6 +6,11 @@
 import { ri, pick, shuf, r2, fmt, eur, fN, miles, NBSP } from './azar.js';
 import { ABC, mezclar, hastaQue, franjas, paso, pasoFinal } from './comun.js';
 
+const nivel = (op) => {
+  const d = Number(op && op.dificultad) || 4;
+  return { d, facil: d <= 2, dificil: d >= 6 };
+};
+
 const W = NBSP + 'W';
 const G_ = NBSP + 'g';
 
@@ -41,8 +46,10 @@ const TICKET = (x) => [
 ];
 export const franjaTicket = (err) => (Math.abs(err) < 0.005 ? 'bien' : err > 0 ? 'mas' : 'menos');
 
-export function gTicket(R) {
-  const error = pick(R, ['bien', 'bien', 'doble', '3x2', 'descuento', 'total']);
+export function gTicket(R, op = {}) {
+  const { d, facil, dificil } = nivel(op);
+  // Fácil: errores a la vista (repetido o 3x2) y sin descuentos. Difícil: más trampas y menos tickets bien.
+  const error = pick(R, facil ? ['bien', 'bien', 'doble', '3x2'] : dificil ? ['bien', 'doble', '3x2', 'descuento', 'descuento', 'total', 'total'] : ['bien', 'bien', 'doble', '3x2', 'descuento', 'total']);
   const t = hastaQue(() => {
     const prods = shuf(R, PRODUCTOS)
       .slice(0, ri(R, 5, 7))
@@ -50,7 +57,7 @@ export function gTicket(R) {
     const baratos = prods.filter((p) => p.u < 3);
     const caros = prods.filter((p) => p.u >= 4);
     const con3x2 = error === '3x2' || (baratos.length && R() < 0.4);
-    const conDto = error === 'descuento' || (caros.length && R() < 0.4);
+    const conDto = error === 'descuento' || (!facil && caros.length && R() < (dificil ? 0.7 : 0.4));
     if ((con3x2 && !baratos.length) || (conDto && !caros.length)) return null;
     const p3 = con3x2 ? pick(R, baratos) : null;
     if (p3) p3.q = 3;
@@ -83,7 +90,7 @@ export function gTicket(R) {
       const k = desde >= lineas.length ? lineas.length : ri(R, desde, lineas.length);
       lineas.splice(k, 0, { n: d.n, imp: d.u, tipo: 'prod' });
     }
-    if (lineas.length < 6 || lineas.length > 9) return null;
+    if (lineas.length < 6 || lineas.length > (facil ? 7 : 9)) return null;
 
     const suma = r2(lineas.reduce((s, l) => s + l.imp, 0));
     const delta = error === 'total' ? pick(R, [-1, 1]) * pick(R, [1, 1.5, 2, 2.5, 3]) : 0;
@@ -137,6 +144,7 @@ export function gTicket(R) {
     pasos: [paso1, pasoFinal('Entonces, ¿te han cobrado bien?', r, exp)],
     datos: {
       variante: 'ticket',
+      dificultad: d,
       error,
       X,
       total,
@@ -151,7 +159,8 @@ export function gTicket(R) {
    ====================================================================== */
 
 const kWh = (x) => fN(x) + NBSP + 'kWh';
-const precioKwh = (R) => ri(R, 10, 25) / 100;
+// Lunes y martes, precios redondos; el resto de la semana, cualquiera entre 0,10 y 0,25 €/kWh.
+const precioKwh = (R, op) => (nivel(op).facil ? pick(R, [0.1, 0.2]) : ri(R, 10, 25) / 100);
 const fKwh = (p) => fmt(p) + NBSP + '€/kWh';
 const TRUCO_FACTURA = 'Vatios ÷ 1.000 × horas = kWh. Y los kWh, por lo que cuesta cada uno.';
 
@@ -162,7 +171,7 @@ function tiempo(h) {
   return mm ? `${hh}${NBSP}h y ${mm}${NBSP}min` : `${hh}${NBSP}${hh === 1 ? 'hora' : 'horas'}`;
 }
 
-function facturaAparato(R) {
+function facturaAparato(R, op) {
   const [ap, Ps, ts] = pick(R, [
     ['El horno', [2000, 2500, 3000], [1, 1.5, 2]],
     ['La plancha', [2000, 2400], [0.5, 1, 1.5]],
@@ -170,7 +179,7 @@ function facturaAparato(R) {
   ]);
   const P = pick(R, Ps);
   const t = pick(R, ts);
-  const p = precioKwh(R);
+  const p = precioKwh(R, op);
   const k = (P / 1000) * t;
   const c = k * p;
   const m = paso(R, '', c, [c * 10, t !== 1 ? (P / 1000) * p : c * 2, c / 10], eur);
@@ -192,11 +201,11 @@ function facturaAparato(R) {
   };
 }
 
-function facturaEstufa(R) {
+function facturaEstufa(R, op) {
   const P = pick(R, [1000, 1500, 2000]);
   const h = pick(R, [3, 4, 5]);
   const d = pick(R, [20, 25, 30]);
-  const p = precioKwh(R);
+  const p = precioKwh(R, op);
   const k = (P / 1000) * h * d;
   const c = k * p;
   const m = paso(R, '', c, [c / d, c * 10, (c * 3) / d], eur);
@@ -218,14 +227,14 @@ function facturaEstufa(R) {
   };
 }
 
-function facturaEspera(R) {
+function facturaEspera(R, op) {
   const [ap, P] = pick(R, [
     ['Un cargador enchufado sin el móvil', 0.5],
     ['La tele en espera', 1],
     ['El descodificador en espera', 5],
     ['El router, que no se apaga nunca', 8],
   ]);
-  const p = precioKwh(R);
+  const p = precioKwh(R, op);
   const k = (P * 8760) / 1000;
   const c = k * p;
   const m = paso(R, '', c, [c * 10, c / 10, c * 100], eur);
@@ -274,8 +283,8 @@ function facturaLavadora(R) {
   };
 }
 
-export function gFactura(R) {
-  return pick(R, [facturaAparato, facturaEstufa, facturaEspera, facturaLavadora])(R);
+export function gFactura(R, op = {}) {
+  return pick(R, [facturaAparato, facturaEstufa, facturaEspera, facturaLavadora])(R, op);
 }
 
 /* ======================================================================

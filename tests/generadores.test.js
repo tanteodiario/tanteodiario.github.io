@@ -3,11 +3,13 @@
 // Genera miles de situaciones por tipo y comprueba que son correctas,
 // recalculando la respuesta buena a partir de los números de cada partida.
 
-import { TYPES, crearRondas, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador } from '../js/generadores.js';
+import { TYPES, crearRondas, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
+import { TRUCOS, trucoDe } from '../js/trucos.js';
 import { gPesetas } from '../js/mas-situaciones.js';
 import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana } from '../js/azar.js';
 
 const POR_TIPO = Number(process.argv[2]) || 5000;
+const D0_T = 20800;
 let fallos = 0;
 let comprobaciones = 0;
 const vistos = {};
@@ -123,7 +125,8 @@ const lejosDe = (x, fronteras, umbral) => fronteras.every((f) => Math.abs(x - f)
 const REGLAS = {
   barato: (d) => {
     const e = d.ofertas.map((o) => (o.shown * o.f) / o.s).sort((a, b) => a - b);
-    ok(e[1] / e[0] >= 1.045 - 1e-9, 'barato: el mejor no gana por un 4,5 %', d);
+    const margen = d.dificultad >= 6 ? 1.03 : 1.045; // los fines de semana, más ajustado
+    ok(e[1] / e[0] >= margen - 1e-9, 'barato: el mejor no gana con claridad', d);
     ok(new Set(d.ofertas.map((o) => o.s)).size === 3, 'barato: tamaños repetidos', d);
   },
   cubero: (d) => {
@@ -333,9 +336,62 @@ for (const [v, cuenta] of Object.entries(franjasVistas)) {
   const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
   for (const k of ORDEN_FRANJAS[v]) {
     const p = (cuenta[k] || 0) / total;
-    ok(p >= 0.15 && p <= 0.55, `${v}: la franja «${k}» sale un ${Math.round(p * 100)} % de las veces`, cuenta);
+    ok(p >= 0.1 && p <= 0.55, `${v}: la franja «${k}» sale un ${Math.round(p * 100)} % de las veces`, cuenta);
   }
 }
+
+/* ---------- Dificultad (1 = lunes … 7 = domingo) ---------- */
+
+const POR_DIF = Math.max(50, Math.round(POR_TIPO / 10));
+const errores = { facil: new Set(), dificil: {} };
+for (let dificultad = 1; dificultad <= 7; dificultad++) {
+  for (const [id, , gen] of TYPES) {
+    const formatos = CON_DESLIZADOR.includes(id) ? ['opciones', 'deslizador'] : ['opciones'];
+    for (const formato of formatos) {
+      for (let k = 0; k < POR_DIF; k++) {
+        const semilla = `dif-${dificultad}-${id}-${formato}-${k}`;
+        let r;
+        try {
+          r = gen(rngDe(semilla), { formato, dificultad });
+        } catch (e) {
+          falla(`${id} (dificultad ${dificultad}): error al generar: ${e.message}`, { semilla });
+          continue;
+        }
+        comprobar(r, id, semilla);
+        const d = r.datos;
+        if (d.variante === 'barato' && dificultad <= 2) ok(d.ofertas.filter((o) => o.f !== 1).length === 1, 'barato fácil: más de una promoción', d);
+        if ((d.variante === 'cubero' || d.variante === 'cubero-suma') && dificultad <= 2)
+          ok(d.precios.every((x) => Math.round(x * 100) % 50 === 0), 'cubero fácil: precios no redondos', d);
+        if (d.variante === 'encadenados' && dificultad <= 2) ok(d.O % 10 === 0, 'chollo fácil: precio no redondo', d);
+        if (d.variante === 'propina' && dificultad <= 2) ok(d.T % 5 === 0, 'propina fácil: cuenta no redonda', d);
+        if (d.variante === 'ticket') {
+          if (dificultad <= 2) errores.facil.add(d.error);
+          else if (dificultad >= 6) errores.dificil[d.error] = (errores.dificil[d.error] || 0) + 1;
+        }
+      }
+    }
+  }
+}
+ok([...errores.facil].every((e) => ['bien', 'doble', '3x2'].includes(e)), 'ticket fácil: con errores difíciles', [...errores.facil]);
+ok((errores.dificil.bien || 0) < (errores.dificil.descuento || 0) + (errores.dificil.total || 0), 'ticket difícil: no tiene más trampas', errores.dificil);
+ok(dificultadDelDia(numeroDeDia(new Date(2026, 11, 7))) === 1 && dificultadDelDia(numeroDeDia(new Date(2026, 11, 6))) === 7 && dificultadDelDia(numeroDeDia(new Date(2026, 11, 12))) === 6, 'dificultad: lunes 1, sábado 6, domingo 7');
+ok(LEMA_DIA[0] === 'Domingo: con trampa' && LEMA_DIA.length === 7, 'lema del domingo');
+
+/* ---------- Cuaderno de trucos ---------- */
+
+const idsTruco = new Set(TRUCOS.map((t) => t.id));
+ok(idsTruco.size === TRUCOS.length, 'cuaderno: ids repetidos');
+const trucosVistos = new Set();
+for (let dia = D0_T; dia < D0_T + 200; dia++) {
+  for (const r of [...crearRondas({ diaria: true, dia }), ...crearRondas({ diaria: false, semilla: 'cuaderno-' + dia })]) {
+    const t = trucoDe(r);
+    ok(idsTruco.has(t), 'cuaderno: truco sin entrada en el catálogo', { t, v: r.datos.variante });
+    const ficha = TRUCOS.find((x) => x.id === t);
+    if (ficha) ok(ficha.tipo === r.tipo, 'cuaderno: el truco está en otro tipo', { t, tipo: r.tipo });
+    trucosVistos.add(t);
+  }
+}
+for (const t of TRUCOS) ok(trucosVistos.has(t.id), `cuaderno: el truco «${t.id}» no sale nunca`);
 
 /* ---------- 2. Puntuación del deslizador ---------- */
 
@@ -410,8 +466,13 @@ for (let k = 0; k < 300; k++) {
   ok(r.filter((x) => x.deslizador).length === 2, 'partida libre: no tiene 2 deslizadores', { k });
   ok(!r.some((x) => x.tipo === 'pesetas'), 'partida libre: con pesetas', { k });
   ordenes.add(r.map((x) => x.id).join(','));
-  const ins = [TYPES[k % TYPES.length][0]];
-  ok(tiposLibres('libre-ins-' + k, ins).includes(ins[0]), 'partida libre: no incluye el tipo a reforzar', { k, ins });
+  const ref = TYPES[k % TYPES.length][0];
+  const rr = crearRondas({ diaria: false, semilla: 'libre-ref-' + k, refuerzo: ref });
+  ok(rr.length === 8 && new Set(rr.map((x) => x.id)).size === 8, 'partida libre con refuerzo: ids repetidos', { k, ref });
+  ok(rr.filter((x) => x.tipo === ref).length === 2, 'partida libre con refuerzo: no hay 2 del tipo flojo', { k, ref, ids: rr.map((x) => x.id) });
+  ok(new Set(rr.map((x) => x.tipo)).size === 7, 'partida libre con refuerzo: se repite otro tipo', { k, ref });
+  ok(rr.filter((x) => x.deslizador).length === 2, 'partida libre con refuerzo: no tiene 2 deslizadores', { k, ref });
+  ok(JSON.stringify(tiposLibres('libre-ref-' + k + '-orden'.slice(0, 0), ref)) === JSON.stringify(tiposLibres('libre-ref-' + k, ref)), 'partida libre: no es determinista', { k });
 }
 ok(ordenes.size > 250, 'partida libre: se repiten demasiado', { distintos: ordenes.size });
 

@@ -14,6 +14,12 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 - Las preguntas de «¿sí o no?» tienen **tres franjas** («con margen», «muy justo», «no»), con la respuesta siempre lejos de las fronteras, para que no se acierte por chiripa.
 - En **2 de las 8 situaciones** se responde con un **deslizador**: dentro del 5 % te llevas todo lo que había en juego («¡Clavado!»), dentro del 15 %, la mitad («Muy cerca»); más lejos, se escapa («Lejos»).
 - Si fallas, **«¿Lo vemos juntos?»** te lleva a la respuesta con 2 o 3 preguntas más pequeñas. Es opcional y no cambia la puntuación.
+- **La dificultad cambia con el día de la semana** (parámetro `dificultad` 1–7 de los generadores): los lunes, números redondos y una sola promoción; los domingos, más trampas, más decimales y márgenes más estrechos. La cabecera lo dice («Domingo: con trampa»).
+- Desde la cabecera:
+  - **Cuaderno**: cada truco que sale se apunta en el cuaderno, ordenado por tipo («12 de 33»); los que faltan salen como «???».
+  - **Tus cuentas**: la **hucha** (se llena por tramos de 10, 50, 100, 250, 500… €, con una pequeña celebración al pasar cada uno, sin animación si el sistema pide menos movimiento), la racha y el **porcentaje de aciertos por tipo**, con tu punto fuerte y lo que hay que mejorar. Un deslizador «muy cerca» cuenta como medio acierto.
+  - **Días pasados**: las partidas de los últimos 30 días, para jugar las atrasadas. Cuentan para estadísticas y cuaderno, pero no para la racha.
+- Con al menos 3 respuestas de cada tipo, **la partida libre insiste en tu punto flojo**: trae 2 situaciones del tipo con peor porcentaje.
 - Al final puedes compartir el resultado:
 
   ```
@@ -51,7 +57,8 @@ js/azar.js              Azar con semilla, formato español y fechas locales
 js/comun.js             Piezas comunes: opciones, franjas, pasos y deslizador
 js/mas-situaciones.js   Tipos 9 a 13 y las situaciones del Día de pesetas
 js/generadores.js       Un generador por tipo de situación (con su deslizador y su ayuda paso a paso)
-js/datos.js             Formato de lo guardado y migración desde versiones anteriores
+js/datos.js             Formato de lo guardado, migración, estadísticas por tipo, archivo y hucha
+js/trucos.js            Catálogo del cuaderno de trucos
 js/juego.js             Estado, interfaz, puntuación, guardado y compartir
 icons/                  Logo «Palotes» e iconos (ver icons/README.md)
 tests/                  Tests de los generadores
@@ -114,6 +121,9 @@ Todo se guarda en el `localStorage` del navegador y no sale de él:
 
 Si cambia el formato, `js/datos.js` migra lo guardado al arrancar sin perder nada (lo comprueba `tests/datos.test.js`). Si una partida del día se empezó con una versión anterior del juego, se respetan las respuestas dadas y el resto de situaciones sale de la partida nueva, sin repetir tipo.
 - `tanteo.bienvenida`: si ya se ha visto la pantalla de bienvenida.
+- `tanteo.trucos`: los trucos del cuaderno ya descubiertos (ids de `js/trucos.js`).
+- `tanteo.pasadas`: las partidas del día de los últimos 30 días, para el archivo. La primera vez se rellena con la partida guardada y con los días de la racha que ya hubiera (marcados como jugados).
+- `tanteo.stats` guarda también `porTipo`: respuestas y puntos de cada tipo de situación.
 - `tanteo.letra`: tamaño de letra elegido con el botón «A A» (1 normal, 2 grande, 3 muy grande). Se aplica con la variable CSS `--escala` en la raíz, antes de pintar.
 
 Productos, precios y tiendas son inventados.

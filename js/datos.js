@@ -9,7 +9,10 @@
 //   tanteo.dia   = { v: 2, dia, res: [Resultado], terminada }
 //   Resultado    = { id, tipo, name, ok, punto (1 | 0,5 | 0), gana (euros), stake, j? | x? }
 //                  (id es único en la partida; tipo agrupa, p. ej. «pesetas-1» y «pesetas-2» son del tipo «pesetas»)
-//   tanteo.stats = { v: 2, ...lo de antes }  (los campos nuevos se añaden con valores por defecto)
+//   tanteo.stats = { v: 2, ...lo de antes, porTipo: { tipo: { n, p } } }
+//                  (n respuestas y p puntos por tipo; los campos nuevos se añaden con valores por defecto)
+//   tanteo.trucos  = [ids del catálogo de js/trucos.js ya vistos]
+//   tanteo.pasadas = { dia: { res, terminada } }  partidas del día de los últimos días (para el archivo)
 
 import { TYPES } from './generadores.js';
 
@@ -20,6 +23,8 @@ export const CLAVES = {
   stats: 'tanteo.stats',
   bienvenida: 'tanteo.bienvenida',
   letra: 'tanteo.letra',
+  trucos: 'tanteo.trucos',
+  pasadas: 'tanteo.pasadas',
 };
 
 export const STATS0 = { jugadas: 0, aciertos: 0, ahorrado: 0, racha: 0, mejorRacha: 0, ultimoDia: null };
@@ -65,16 +70,28 @@ export function migrarStats(st) {
   const out = { ...STATS0, ...s, v: VERSION_DATOS };
   for (const k of ['jugadas', 'aciertos', 'ahorrado', 'racha', 'mejorRacha']) out[k] = num(out[k]);
   if (typeof out.ultimoDia !== 'number') out.ultimoDia = null;
+  const pt = {};
+  if (out.porTipo && typeof out.porTipo === 'object') {
+    for (const [k, x] of Object.entries(out.porTipo)) if (x && num(x.n) > 0) pt[k] = { n: num(x.n), p: num(x.p) };
+  }
+  out.porTipo = pt;
   return out;
 }
 
 // Suma una partida terminada a las estadísticas. Devuelve unas estadísticas nuevas.
-export function sumarPartida(st0, { res, diaria, dia }) {
+// `racha`: si cuenta para la racha (la partida del día jugada ese mismo día; las atrasadas, no).
+export function sumarPartida(st0, { res, diaria, dia, racha = diaria }) {
   const st = migrarStats(st0);
+  for (const r of res) {
+    if (!r) continue;
+    const t = r.tipo || r.id;
+    const x = st.porTipo[t] || { n: 0, p: 0 };
+    st.porTipo[t] = { n: x.n + 1, p: x.p + puntoDe(r) };
+  }
   st.jugadas += 1;
   st.aciertos = Math.round((st.aciertos + res.reduce((s, r) => s + puntoDe(r), 0)) * 2) / 2;
   st.ahorrado = Math.round((st.ahorrado + res.reduce((s, r) => s + ganadoDe(r), 0)) * 100) / 100;
-  if (diaria && st.ultimoDia !== dia) {
+  if (racha && st.ultimoDia !== dia) {
     st.racha = st.ultimoDia === dia - 1 ? st.racha + 1 : 1;
     st.mejorRacha = Math.max(st.mejorRacha, st.racha);
     st.ultimoDia = dia;
@@ -95,4 +112,85 @@ export function rondasConGuardadas(nuevas, res) {
   const ids = new Set(res.map((r) => r.id));
   const resto = nuevas.filter((n) => !ids.has(n.id) && !jugadas.includes(n));
   return [...jugadas, ...resto].slice(0, nuevas.length);
+}
+
+/* ---------- Estadísticas por tipo ---------- */
+
+export const MINIMO_POR_TIPO = 3;
+
+// [{ tipo, n, pct }] de los tipos con alguna respuesta, de mejor a peor.
+export function porcentajes(st) {
+  return Object.entries(migrarStats(st).porTipo)
+    .map(([tipo, x]) => ({ tipo, n: x.n, pct: (x.p / x.n) * 100 }))
+    .sort((a, b) => b.pct - a.pct || b.n - a.n);
+}
+
+// Punto fuerte y punto flojo, entre los tipos con al menos 3 respuestas.
+export function extremos(st) {
+  const xs = porcentajes(st).filter((x) => x.n >= MINIMO_POR_TIPO && x.tipo !== 'pesetas');
+  if (xs.length < 2) return null;
+  const fuerte = xs[0];
+  const flojo = xs[xs.length - 1];
+  return fuerte.pct > flojo.pct ? { fuerte, flojo } : null;
+}
+
+// Tipo a reforzar en la partida libre: solo si todos los tipos tienen ya 3 respuestas.
+export function tipoAReforzar(st, tipos) {
+  const pt = migrarStats(st).porTipo;
+  if (!tipos.every((t) => pt[t] && pt[t].n >= MINIMO_POR_TIPO)) return null;
+  return tipos.map((t) => ({ t, pct: pt[t].p / pt[t].n })).sort((a, b) => a.pct - b.pct)[0].t;
+}
+
+/* ---------- Cuaderno de trucos ---------- */
+
+export const migrarTrucos = (x) => (Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string'))] : []);
+export const anotarTruco = (lista, id) => (lista.includes(id) ? lista : [...lista, id]);
+
+/* ---------- Partidas pasadas ---------- */
+
+export const DIAS_ARCHIVO = 30;
+
+// Deja solo los días que caben en el archivo (y hoy).
+export function recortarPasadas(pasadas, hoy) {
+  const out = {};
+  for (const [k, x] of Object.entries(pasadas || {})) {
+    const d = Number(k);
+    if (Number.isInteger(d) && d <= hoy && d > hoy - DIAS_ARCHIVO - 1 && x && typeof x === 'object') out[d] = x;
+  }
+  return out;
+}
+
+// La primera vez, el archivo se rellena con lo que ya se sabía: la partida del día
+// guardada y los días de la racha (jugados, aunque sin el detalle de las respuestas).
+export function migrarPasadas(pasadas, st0, diaGuardado, hoy) {
+  if (pasadas && typeof pasadas === 'object' && !Array.isArray(pasadas)) return recortarPasadas(pasadas, hoy);
+  const out = {};
+  const st = migrarStats(st0);
+  if (st.ultimoDia !== null && st.racha > 0) {
+    for (let d = st.ultimoDia - st.racha + 1; d <= st.ultimoDia; d++) out[d] = { res: [], terminada: true, sinDetalle: true };
+  }
+  const g = migrarDia(diaGuardado);
+  if (g && g.res.length) out[g.dia] = { res: g.res, terminada: g.terminada || Boolean(out[g.dia]) };
+  return recortarPasadas(out, hoy);
+}
+
+/* ---------- Hucha ---------- */
+
+export const TRAMOS = [10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000];
+
+// En qué tramo va la hucha y cuánto le falta para el siguiente.
+export function tramoDe(total) {
+  const t = Math.max(0, num(total));
+  const k = TRAMOS.findIndex((x) => t < x);
+  const i = k === -1 ? TRAMOS.length : k;
+  const desde = i === 0 ? 0 : TRAMOS[i - 1];
+  const hasta = TRAMOS[i] ?? null;
+  return { i, desde, hasta, llenado: hasta === null ? 1 : (t - desde) / (hasta - desde) };
+}
+
+// Tramo que se acaba de pasar al sumar una partida (o null).
+export function tramoPasado(antes, despues) {
+  const a = tramoDe(antes).i;
+  const b = tramoDe(despues).i;
+  return b > a ? TRAMOS[b - 1] : null;
 }

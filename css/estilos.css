@@ -390,6 +390,185 @@ main {
   white-space: nowrap;
 }
 
+/* ---------- Menú de la cabecera ---------- */
+
+.menu {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.menu button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.menu button[aria-current='page'] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* ---------- Hucha ---------- */
+
+.hucha {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 12px;
+}
+
+.hucha svg {
+  flex: none;
+  width: 110px;
+  color: var(--ink);
+  overflow: visible;
+}
+
+.hucha .cuerpo, .hucha .oreja, .hucha .pata, .hucha .morro {
+  fill: var(--card);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.hucha .borde { fill: none; stroke: var(--ink); stroke-width: 3; }
+.hucha .lleno { fill: #f6c844; transition: y 0.6s, height 0.6s; }
+.hucha .moneda { fill: #f6c844; stroke: var(--ink); stroke-width: 2; opacity: 0; }
+
+.hucha figcaption { font-size: 0.9375rem; }
+
+.hucha.fiesta svg { animation: menea 0.9s ease-in-out 0.6s 2; transform-origin: 50% 90%; }
+.hucha.fiesta .moneda { animation: cae 0.7s ease-in 0.1s 1 both; }
+
+@keyframes cae {
+  0% { opacity: 1; transform: translateY(-24px); }
+  80% { opacity: 1; transform: translateY(14px); }
+  100% { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes menea {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-6deg); }
+  75% { transform: rotate(6deg); }
+}
+
+/* ---------- Cuaderno, cuentas y archivo ---------- */
+
+.cuaderno section { margin: 14px 0 0; }
+
+.cuaderno h3 {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+  color: var(--red);
+}
+
+.cuaderno ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cuaderno li {
+  background: var(--tag);
+  border-left: 5px solid var(--ink);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 6px 0;
+}
+
+.cuaderno li.oculto {
+  background: transparent;
+  border: 2px dashed var(--line);
+  color: var(--mut);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+.trick .nuevo {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.extremos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 8px;
+}
+
+.barras {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barras li {
+  display: grid;
+  grid-template-columns: minmax(0, 9.5em) 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.9375rem;
+}
+
+.bb {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--tag);
+  overflow: hidden;
+}
+
+.bb span {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+}
+
+.bp {
+  font: 600 0.9375rem 'IBM Plex Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+.bp small { font: 400 0.75rem Archivo, system-ui, sans-serif; color: var(--mut); }
+
+@media (max-width: 430px) {
+  .barras li { grid-template-columns: 1fr auto; }
+  .barras .bb { grid-column: 1 / -1; grid-row: 2; }
+}
+
+.archivo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archivo li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.archivo .an { flex: 1 1 12em; font-weight: 600; }
+.archivo .jugada { color: var(--blue); font-weight: 600; font-size: 0.9375rem; }
+
+.btn.chico {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 0.9375rem;
+}
+
 /* ---------- Deslizador ---------- */
 
 .desl {

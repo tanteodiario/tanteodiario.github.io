@@ -1,6 +1,6 @@
 // Tanteo · generadores.js
 // Un generador por tipo de situación. Cada uno recibe una función de azar R y
-// unas opciones op = { formato: 'opciones' | 'deslizador' } y devuelve:
+// unas opciones op = { formato: 'opciones' | 'deslizador', dificultad: 1…7 } y devuelve:
 //   lead, extra (visual opcional), q, exp, truco, stake (euros en juego), motivo,
 //   y además, según el formato:
 //   · opciones: opts (HTML), ok (índice correcto), valores (valor de cada opción);
@@ -10,7 +10,7 @@
 //   datos: los números de la partida, para que los tests recalculen la respuesta.
 // Los textos son HTML generado aquí mismo: no entra nada del usuario.
 
-import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, NBSP } from './azar.js';
+import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, NBSP } from './azar.js';
 import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
 import { ABC, E, mezclar, hastaQue, franjas, paso, pasoFinal, rangoDeslizador } from './comun.js';
 
@@ -44,12 +44,20 @@ function etiqueta(c, s) {
   return fN(s) + NBSP + c.u;
 }
 
-export function gBarato(R) {
+// Dificultad: 1 (lunes) … 7 (domingo). Fácil: números redondos y una sola promoción.
+// Difícil: más trampas, más decimales y márgenes más estrechos.
+export const nivel = (op) => {
+  const d = Number(op && op.dificultad) || 4;
+  return { d, facil: d <= 2, dificil: d >= 6 };
+};
+
+export function gBarato(R, op = {}) {
+  const { d, facil, dificil } = nivel(op);
   const c = pick(R, CATS);
   const offs = hastaQue(() => {
     const sizes = shuf(R, c.s).slice(0, 3);
     const mult = shuf(R, [0.84, 0.9, 0.97, 1.04, 1.12]).slice(0, 3);
-    const pr = sizes.map(() => (R() < 0.5 ? pick(R, PROMOS) : null));
+    const pr = sizes.map(() => (facil ? null : R() < (dificil ? 0.85 : 0.5) ? pick(R, PROMOS) : null));
     if (!pr.some(Boolean)) pr[ri(R, 0, 2)] = pick(R, PROMOS);
     const o = sizes.map((s, j) => {
       const f = pr[j] ? pr[j].f : 1;
@@ -57,7 +65,7 @@ export function gBarato(R) {
       return { s, p: pr[j], f, shown, eff: (shown * f) / s };
     });
     const e = o.map((x) => x.eff).sort((a, b) => a - b);
-    return e[1] / e[0] >= 1.045 ? o : null;
+    return e[1] / e[0] >= (dificil ? 1.03 : 1.045) ? o : null;
   });
 
   const effs = offs.map((o) => o.eff);
@@ -116,7 +124,7 @@ export function gBarato(R) {
     stake: r2((worst - best) * big),
     motivo: `comprando ${etiqueta(c, big)}`,
     pasos,
-    datos: { variante: 'barato', ofertas: offs.map((x) => ({ s: x.s, shown: x.shown, f: x.f })) },
+    datos: { variante: 'barato', dificultad: d, ofertas: offs.map((x) => ({ s: x.s, shown: x.shown, f: x.f })) },
   };
 }
 
@@ -124,10 +132,11 @@ export function gBarato(R) {
    2 · ¿Chollo o timo?
    ====================================================================== */
 
-function cholloEncadenados(R) {
-  const O = ri(R, 8, 30) * 5;
-  const a = pick(R, [20, 30, 40]);
-  const b = pick(R, [10, 20, 25]);
+function cholloEncadenados(R, op) {
+  const { facil, dificil } = nivel(op);
+  const O = facil ? ri(R, 4, 15) * 10 : dificil ? ri(R, 40, 150) - 0.01 : ri(R, 8, 30) * 5;
+  const a = pick(R, facil ? [20, 40] : dificil ? [15, 30, 35] : [20, 30, 40]);
+  const b = pick(R, facil ? [10, 20] : dificil ? [10, 15, 25] : [10, 20, 25]);
   const it = pick(R, ['Un abrigo', 'Unas zapatillas', 'Una cafetera', 'Un edredón', 'Una chaqueta']);
   const tras1 = O * (1 - a / 100);
   const real = tras1 * (1 - b / 100);
@@ -142,7 +151,7 @@ function cholloEncadenados(R) {
     stake: r2(real - trap),
     motivo: 'que creías ahorrar de más',
     pasos: [
-      paso(R, `¿Cuánto es el ${a}${NBSP}% de ${eur(O)}?`, (O * a) / 100, [tras1, (O * (a + 10)) / 100], eur, `El 10${NBSP}% de ${eur(O)} es ${eur(O / 10)}; por ${a / 10}, ${eur((O * a) / 100)}. Quedan ${eur(tras1)}.`),
+      paso(R, `¿Cuánto es el ${a}${NBSP}% de ${eur(O)}?`, (O * a) / 100, [tras1, (O * (a + 10)) / 100], eur, `El 10${NBSP}% de ${eur(O)} es ${eur(O / 10)}; por ${fN(a / 10)}, ${eur((O * a) / 100)}. Quedan ${eur(tras1)}.`),
       paso(R, `Quedan ${eur(tras1)}. ¿Cuánto es el ${b}${NBSP}% de ${eur(tras1)}?`, (tras1 * b) / 100, [(O * b) / 100, real], eur, `Un ${b}${NBSP}% de ${eur(tras1)} son ${eur((tras1 * b) / 100)}: menos que el ${b}${NBSP}% del precio original.`),
       paso(R, 'Entonces, ¿cuánto pagas al final?', real, [trap, tras1], eur, `${eur(tras1)} − ${eur((tras1 * b) / 100)} = ${eur(real)}.`),
     ],
@@ -246,8 +255,8 @@ function cholloMasGratis(R) {
   };
 }
 
-export function gChollo(R) {
-  return [cholloEncadenados, cholloSubeBaja, cholloReduflacion, cholloMasGratis][ri(R, 0, 3)](R);
+export function gChollo(R, op = {}) {
+  return [cholloEncadenados, cholloSubeBaja, cholloReduflacion, cholloMasGratis][ri(R, 0, 3)](R, op);
 }
 
 /* ======================================================================
@@ -272,12 +281,12 @@ export const franjaCubero = (m) => (m >= 2 ? 'sobra' : m >= 0 ? 'justo' : 'falta
 // Distancia a la frontera más cercana.
 export const bordeCubero = (m) => Math.min(Math.abs(m), Math.abs(m - 2));
 
-function cesta(R) {
+function cesta(R, facil) {
   const its = shuf(R, ITEMS)
     .slice(0, ri(R, 5, 6))
     .map(([n, a, b]) => {
       let c = ri(R, Math.round(a * 100), Math.round(b * 100));
-      c = c - (c % 10) + pick(R, [5, 9, 9, 0]);
+      c = facil ? Math.max(50, Math.round(c / 50) * 50) : c - (c % 10) + pick(R, [5, 9, 9, 0]);
       return [n, c];
     });
   const T = its.reduce((s, i) => s + i[1], 0) / 100;
@@ -288,11 +297,12 @@ function cesta(R) {
 const ticketCesta = (its, pie = '') => `<div class="ticket">${its.map((i) => `<div><span>${i[0]}</span><span>${eur(i[1])}</span></div>`).join('')}${pie}</div>`;
 
 export function gCubero(R, op = {}) {
+  const { d, facil, dificil } = nivel(op);
   const truco = 'Redondea cada precio al medio euro más cercano y suma. Unos redondeos suben y otros bajan, y el error casi se compensa.';
 
   if (op.formato === 'deslizador') {
     const { its, T, rd, sumaRd } = hastaQue(() => {
-      const c = cesta(R);
+      const c = cesta(R, facil);
       // El tanteo (redondear a medio euro) tiene que dar en el clavo.
       return Math.abs(c.sumaRd - c.T) <= 0.045 * c.T ? c : null;
     });
@@ -310,14 +320,14 @@ export function gCubero(R, op = {}) {
         paso(R, `Redondea a medio euro los dos primeros: ${eur(its[0][1])} y ${eur(its[1][1])}. ¿Cuánto suman?`, rd[0] + rd[1], [rd[0] + rd[1] + 1, Math.max(0.5, rd[0] + rd[1] - 1)], eur, `${fN(rd[0])} + ${fN(rd[1])} = ${eur(rd[0] + rd[1])}.`),
         paso(R, 'Ahora redondea y suma todos: ¿cuánto da, más o menos?', sumaRd, [sumaRd + 2.5, sumaRd - 2.5, sumaRd + 5], eur, `${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}.`),
       ],
-      datos: { variante: 'cubero-suma', precios: its.map((i) => i[1]) },
+      datos: { variante: 'cubero-suma', dificultad: d, precios: its.map((i) => i[1]) },
     };
   }
 
   const objetivo = pick(R, ['sobra', 'justo', 'falta']);
   const { its, T, B, rd, sumaRd } = hastaQue(() => {
-    const c = cesta(R);
-    const m0 = { sobra: [2.4, 4.4], justo: [0.4, 1.6], falta: [-3.6, -0.4] }[objetivo];
+    const c = cesta(R, facil);
+    const m0 = (dificil ? { sobra: [2.35, 3.2], justo: [0.35, 1.65], falta: [-1.6, -0.35] } : { sobra: [2.4, 4.4], justo: [0.4, 1.6], falta: [-3.6, -0.4] })[objetivo];
     const B = Math.round(c.T + m0[0] + R() * (m0[1] - m0[0]));
     const m = B - c.T;
     const mt = B - c.sumaRd;
@@ -343,7 +353,7 @@ export function gCubero(R, op = {}) {
       paso(R, 'Ahora redondea y suma todos: ¿cuánto da, más o menos?', sumaRd, [sumaRd + 2.5, sumaRd - 2.5, sumaRd + 5], eur, `${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}.`),
       pasoFinal(`La cesta ronda los ${eur(sumaRd)} y llevas ${eur(B)}. ¿Te llega?`, r, `${eur(B)} − ${eur(sumaRd)} = ${eur(B - sumaRd)}, más o menos.`),
     ],
-    datos: { variante: 'cubero', precios: its.map((i) => i[1]), B },
+    datos: { variante: 'cubero', dificultad: d, precios: its.map((i) => i[1]), B },
   };
 }
 
@@ -352,8 +362,9 @@ export function gCubero(R, op = {}) {
    ====================================================================== */
 
 function escotePropina(R, op) {
+  const { facil, dificil } = nivel(op);
   const N = ri(R, 3, 6);
-  const T = ri(R, 300, 900) / 10;
+  const T = facil ? ri(R, 6, 18) * 5 : dificil ? ri(R, 3000, 9000) / 100 : ri(R, 300, 900) / 10;
   const ok = (T * 1.1) / N;
   const comun = {
     lead: `Cena con amigos. La cuenta son <b class="mono">${eur(T)}</b> y queréis dejar un <b>10${NBSP}%</b> de propina. Sois <b>${N}</b>.`,
@@ -480,7 +491,8 @@ const AUTOBUS = [
 // d = minutos que sobran al llegar a la parada.
 export const franjaAutobus = (d) => (d >= 5 ? 'sobra' : d >= 0 ? 'justo' : 'falta');
 
-function llegoAutobus(R) {
+function llegoAutobus(R, op) {
+  const { dificil } = nivel(op);
   const hh = ri(R, 7, 20);
   const mm = ri(R, 35, 54);
   const now = hh * 60 + mm;
@@ -489,7 +501,7 @@ function llegoAutobus(R) {
   const t = pick(R, ['comprar el pan', 'sacar dinero', 'pasar por correos', 'recoger un paquete']);
   const arr = now + w + c;
   // Lejos de las fronteras (0 y 5 min): nunca 0 ni 5 justos.
-  const d = pick(R, [() => ri(R, 6, 10), () => ri(R, 1, 4), () => -ri(R, 2, 6)])();
+  const d = dificil ? pick(R, [() => ri(R, 6, 7), () => ri(R, 1, 4), () => -ri(R, 1, 2)])() : pick(R, [() => ri(R, 6, 10), () => ri(R, 1, 4), () => -ri(R, 2, 6)])();
   const bus = arr + d;
   const toH = 60 - mm;
   const r = franjas(AUTOBUS, franjaAutobus(d));
@@ -551,7 +563,7 @@ function llegoTren(R, op) {
 
 export function gLlego(R, op = {}) {
   if (op.formato === 'deslizador') return llegoTren(R, op);
-  return R() < 0.55 ? llegoAutobus(R) : llegoTren(R, op);
+  return R() < 0.55 ? llegoAutobus(R, op) : llegoTren(R, op);
 }
 
 /* ======================================================================
@@ -566,7 +578,8 @@ const GIMNASIO = [
 // dif = lo que cuestan las sueltas − la cuota. Umbral: 3 € al mes.
 export const franjaGimnasio = (dif) => (dif >= 3 ? 'cuota' : dif <= -3 ? 'sueltas' : 'igual');
 
-function cuotaGimnasio(R) {
+function cuotaGimnasio(R, op) {
+  const { dificil } = nivel(op);
   const objetivo = pick(R, ['cuota', 'igual', 'sueltas']);
   const { M, E: Ep, v } = hastaQue(() => {
     const M = ri(R, 25, 45);
@@ -574,7 +587,7 @@ function cuotaGimnasio(R) {
     const v = ri(R, 3, 10);
     const dif = v * E - M;
     // Enteros: |dif| ≥ 4 o ≤ 2, nunca a menos de un 15 % del umbral de 3 €.
-    const claro = Math.abs(dif) >= 4 || Math.abs(dif) <= 2;
+    const claro = Math.abs(dif) >= 4 ? !dificil || Math.abs(dif) <= 6 : Math.abs(dif) <= 2;
     return claro && franjaGimnasio(dif) === objetivo ? { M, E, v } : null;
   });
   const dif = v * Ep - M;
@@ -628,8 +641,8 @@ function cuotaMetro(R) {
   };
 }
 
-export function gCuota(R) {
-  return R() < 0.5 ? cuotaGimnasio(R) : cuotaMetro(R);
+export function gCuota(R, op = {}) {
+  return R() < 0.5 ? cuotaGimnasio(R, op) : cuotaMetro(R, op);
 }
 
 /* ======================================================================
@@ -647,7 +660,8 @@ const GASOLINERA = [
 export const franjaGasolinera = (neto) => (neto >= 1 ? 'ahorro' : neto <= -1 ? 'pierdo' : 'igual');
 export const bordeGasolinera = (neto) => Math.abs(Math.abs(neto) - 1);
 
-function penaGasolinera(R) {
+function penaGasolinera(R, op) {
+  const { dificil } = nivel(op);
   const objetivo = pick(R, ['ahorro', 'igual', 'pierdo']);
   const { L, p1, D, d, ex, sv } = hastaQue(() => {
     const L = ri(R, 35, 50);
@@ -655,7 +669,7 @@ function penaGasolinera(R) {
     const D = pick(R, [0.03, 0.04, 0.05, 0.06, 0.08, 0.1]);
     const sv = L * D;
     // Se elige el desvío para acercarse a la franja buscada.
-    const meta = { ahorro: [1.4, 2.6], igual: [-0.6, 0.6], pierdo: [-2.4, -1.4] }[objetivo];
+    const meta = (dificil ? { ahorro: [1.2, 1.6], igual: [-0.8, 0.8], pierdo: [-1.6, -1.2] } : { ahorro: [1.4, 2.6], igual: [-0.6, 0.6], pierdo: [-2.4, -1.4] })[objetivo];
     const t = meta[0] + R() * (meta[1] - meta[0]);
     const d = Math.round((sv - t) / (2 * CONSUMO * (p1 - D)));
     if (d < 2 || d > 25) return null;
@@ -722,7 +736,7 @@ function penaPlazos(R, op) {
 
 export function gPena(R, op = {}) {
   if (op.formato === 'deslizador') return penaPlazos(R, op);
-  return R() < 0.5 ? penaGasolinera(R) : penaPlazos(R, op);
+  return R() < 0.5 ? penaGasolinera(R, op) : penaPlazos(R, op);
 }
 
 /* ======================================================================
@@ -779,31 +793,42 @@ export function tiposDelDia(dia) {
   return shuf(rngDe('tanteo-orden-' + dia), ids);
 }
 
+// Dificultad del día: 1 el lunes … 6 el sábado, 7 el domingo.
+export function dificultadDelDia(dia) {
+  const w = diaDeLaSemana(dia);
+  return w === 0 ? 7 : w;
+}
+export const LEMA_DIA = ['Domingo: con trampa', 'Lunes: números redondos', 'Martes: sin prisa', 'Miércoles: a media semana', 'Jueves: un poco más fino', 'Viernes: con algún decimal', 'Sábado: ojo con las ofertas'];
+
 // Tipos de una partida libre: 8 al azar, con al menos 2 que admitan deslizador.
-// `insistir`: ids que deben salir sí o sí (el punto flojo del jugador).
-export function tiposLibres(semilla, insistir = []) {
+// `refuerzo`: el tipo con peor porcentaje del jugador; sale dos veces («id» e «id~2»).
+export function tiposLibres(semilla, refuerzo = null) {
   const R = rngDe(semilla + '-orden');
   return hastaQue(() => {
-    const resto = shuf(R, TYPES.map((t) => t[0]).filter((id) => !insistir.includes(id)));
-    const ids = shuf(R, [...insistir, ...resto.slice(0, RONDAS - insistir.length)]);
-    return ids.filter((id) => CON_DESLIZADOR.includes(id)).length >= DESLIZADORES_POR_PARTIDA ? ids : null;
+    const resto = shuf(R, TYPES.map((t) => t[0]).filter((id) => id !== refuerzo));
+    const ids = refuerzo ? [refuerzo, refuerzo + '~2', ...resto.slice(0, RONDAS - 2)] : resto.slice(0, RONDAS);
+    const conDesl = ids.filter((id) => CON_DESLIZADOR.includes(id)).length;
+    return conDesl >= DESLIZADORES_POR_PARTIDA ? shuf(R, ids) : null;
   });
 }
 
 // Las rondas de una partida. Cada una usa su propia semilla derivada.
-// Las de pesetas se llaman «pesetas-1», «pesetas-2»…, todas del tipo «pesetas».
-export function crearRondas({ diaria, dia, semilla, insistir = [] }) {
+// Las de pesetas se llaman «pesetas-1», «pesetas-2»…, todas del tipo «pesetas»;
+// la segunda del tipo a reforzar, «id~2».
+export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad }) {
   const base = diaria ? 'tanteo-' + dia : semilla;
-  const ids = diaria ? tiposDelDia(dia) : tiposLibres(base, insistir);
+  const ids = diaria ? tiposDelDia(dia) : tiposLibres(base, refuerzo);
+  const dif = dificultad || (diaria ? dificultadDelDia(dia) : 4);
   const candidatos = ids.filter((id) => CON_DESLIZADOR.includes(id));
   const desl = shuf(rngDe(base + '-deslizador'), candidatos).slice(0, DESLIZADORES_POR_PARTIDA);
   const variantesPta = shuf(rngDe(base + '-pesetas'), [0, 1, 2]);
   return ids.map((id) => {
     if (id.startsWith('pesetas-')) {
       const k = Number(id.slice(8)) - 1;
-      return { id, tipo: 'pesetas', name: TIPO_PESETAS[1], ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k] }) };
+      return { id, tipo: 'pesetas', name: TIPO_PESETAS[1], ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k], dificultad: dif }) };
     }
-    const [, name, g] = POR_ID[id];
-    return { id, tipo: id, name, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones' }) };
+    const tipo = id.split('~')[0];
+    const [, name, g] = POR_ID[tipo];
+    return { id, tipo, name, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones', dificultad: dif }) };
   });
 }

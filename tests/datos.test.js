@@ -1,7 +1,8 @@
 // Tanteo · tests de los datos guardados y su migración.
 // Uso: node tests/datos.test.js
 
-import { migrarDia, migrarStats, sumarPartida, rachaVigente, rondasConGuardadas, puntoDe, ganadoDe, escapadoDe } from '../js/datos.js';
+import { migrarDia, migrarStats, sumarPartida, rachaVigente, rondasConGuardadas, puntoDe, ganadoDe, escapadoDe, porcentajes, extremos, tipoAReforzar, migrarPasadas, recortarPasadas, tramoDe, tramoPasado, migrarTrucos, anotarTruco, DIAS_ARCHIVO } from '../js/datos.js';
+import { TYPES } from '../js/generadores.js';
 import { crearRondas } from '../js/generadores.js';
 
 let fallos = 0;
@@ -84,6 +85,53 @@ const s2 = sumarPartida(s1, { res, diaria: true, dia: DIA + 3 });
 ok(s2.racha === 1 && s2.mejorRacha === 6, 'sumarPartida: la racha se rompe tras un día sin jugar', s2);
 const s3 = sumarPartida(s2, { res, diaria: false });
 ok(s3.racha === 1 && s3.ultimoDia === DIA + 3 && s3.jugadas === s2.jugadas + 1, 'sumarPartida: la partida libre no toca la racha', s3);
+
+/* ---------- Estadísticas por tipo ---------- */
+
+ok(JSON.stringify(migrarStats(v1Stats).porTipo) === '{}', 'stats v1: porTipo vacío al migrar');
+const r3 = (tipo, punto) => ({ id: tipo, tipo, ok: punto === 1, punto, gana: punto, stake: 1 });
+let sT = migrarStats(v1Stats);
+sT = sumarPartida(sT, { res: [r3('seis', 1), r3('seis', 1), r3('seis', 0.5), r3('barato', 0), r3('barato', 1), r3('barato', 0)], diaria: false });
+ok(sT.porTipo.seis.n === 3 && sT.porTipo.seis.p === 2.5 && sT.porTipo.barato.n === 3 && sT.porTipo.barato.p === 1, 'porTipo: cuentas por tipo (medio acierto = 0,5)', sT.porTipo);
+const pcs = porcentajes(sT);
+ok(pcs[0].tipo === 'seis' && Math.abs(pcs[0].pct - 83.333) < 0.01 && pcs[1].tipo === 'barato', 'porcentajes ordenados', pcs);
+const ex = extremos(sT);
+ok(ex && ex.fuerte.tipo === 'seis' && ex.flojo.tipo === 'barato', 'punto fuerte y punto flojo', ex);
+ok(extremos(sumarPartida(migrarStats({}), { res: [r3('seis', 1), r3('barato', 0)], diaria: false })) === null, 'extremos: hacen falta 3 respuestas por tipo');
+const tipos = TYPES.map((t) => t[0]);
+ok(tipoAReforzar(sT, tipos) === null, 'refuerzo: no hasta tener 3 respuestas en todos los tipos');
+let sTodos = migrarStats({});
+for (const t of tipos) sTodos = sumarPartida(sTodos, { res: [r3(t, 1), r3(t, 1), r3(t, t === 'factura' ? 0 : 1)], diaria: false });
+ok(tipoAReforzar(sTodos, tipos) === 'factura', 'refuerzo: elige el tipo con peor porcentaje', tipoAReforzar(sTodos, tipos));
+ok(sTodos.racha === 0 && sTodos.ultimoDia === null, 'las partidas libres no tocan la racha');
+
+// Partidas atrasadas: cuentan para estadísticas, no para la racha.
+const sA = sumarPartida(v1Stats, { res, diaria: true, dia: DIA - 10, racha: false });
+ok(sA.jugadas === v1Stats.jugadas + 1 && sA.racha === v1Stats.racha && sA.ultimoDia === v1Stats.ultimoDia, 'partida atrasada: no toca la racha', sA);
+
+/* ---------- Cuaderno ---------- */
+
+ok(JSON.stringify(migrarTrucos(['a', 'b', 'a', 3])) === '["a","b"]' && migrarTrucos(null).length === 0, 'migrarTrucos');
+ok(anotarTruco(['a'], 'a').length === 1 && anotarTruco(['a'], 'b').length === 2, 'anotarTruco no repite');
+
+/* ---------- Archivo de partidas pasadas ---------- */
+
+const pas = migrarPasadas(null, v1Stats, v1Dia, DIA);
+for (let d = DIA - 4; d <= DIA; d++) ok(pas[d] && pas[d].terminada, 'archivo: los días de la racha se marcan como jugados', { d, pas });
+ok(!pas[DIA - 5], 'archivo: marca días de más');
+ok(pas[DIA].res.length === 3 && !pas[DIA].sinDetalle, 'archivo: la partida guardada de hoy conserva sus respuestas', pas[DIA]);
+ok(pas[DIA].terminada === true, 'archivo: hoy está en la racha, así que cuenta como jugado');
+ok(JSON.stringify(migrarPasadas(pas, v1Stats, v1Dia, DIA)) === JSON.stringify(pas), 'migrarPasadas no es idempotente');
+const viejas = recortarPasadas({ [DIA - DIAS_ARCHIVO - 5]: { res: [] }, [DIA - 3]: { res: [] }, [DIA + 2]: { res: [] }, x: 1 }, DIA);
+ok(Object.keys(viejas).join() === String(DIA - 3), 'recortarPasadas', viejas);
+
+/* ---------- Hucha ---------- */
+
+ok(tramoDe(0).hasta === 10 && tramoDe(0).llenado === 0, 'hucha vacía');
+ok(tramoDe(30).desde === 10 && tramoDe(30).hasta === 50 && Math.abs(tramoDe(30).llenado - 0.5) < 1e-9, 'hucha a medias', tramoDe(30));
+ok(tramoDe(100).desde === 100 && tramoDe(100).hasta === 250, 'hucha justo en un tramo');
+ok(tramoDe(1e9).hasta === null && tramoDe(1e9).llenado === 1, 'hucha llena');
+ok(tramoPasado(48, 52) === 50 && tramoPasado(52, 60) === null && tramoPasado(9, 120) === 100, 'tramo pasado');
 
 if (fallos) {
   console.error(`\n${fallos} fallos en ${comprobaciones} comprobaciones (datos).`);

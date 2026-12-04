@@ -2,7 +2,7 @@
 // Guarda el juego para que funcione sin conexión.
 // Al cambiar cualquier archivo del juego, sube VERSION para que se renueve la caché.
 
-const VERSION = 'tanteo-v4';
+const VERSION = 'tanteo-v5';
 const FUENTES = 'tanteo-fuentes-v1';
 
 const ARCHIVOS = [
@@ -13,6 +13,7 @@ const ARCHIVOS = [
   './js/comun.js',
   './js/generadores.js',
   './js/mas-situaciones.js',
+  './js/trucos.js',
   './js/datos.js',
   './js/juego.js',
   './manifest.webmanifest',
