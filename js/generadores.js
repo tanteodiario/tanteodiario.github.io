@@ -1,14 +1,19 @@
 // Tanteo · generadores.js
-// Un generador por tipo de situación. Cada uno recibe una función de azar R
-// y devuelve:
-//   lead, extra (visual opcional), q, opts (HTML), ok (índice correcto),
-//   exp, truco, stake (euros en juego), motivo,
-//   valores (valor de cada opción, para los tests) y datos (números de partida).
+// Un generador por tipo de situación. Cada uno recibe una función de azar R y
+// unas opciones op = { formato: 'opciones' | 'deslizador' } y devuelve:
+//   lead, extra (visual opcional), q, exp, truco, stake (euros en juego), motivo,
+//   y además, según el formato:
+//   · opciones: opts (HTML), ok (índice correcto), valores (valor de cada opción);
+//   · deslizador: deslizador = { min, max, paso, inicio, valor, base, tipo, etiqueta };
+//   pasos: la ayuda «¿Lo vemos juntos?», una lista de preguntas pequeñas
+//          { q, opts, valores, ok, exp } cuyo último paso da la misma respuesta;
+//   datos: los números de la partida, para que los tests recalculen la respuesta.
 // Los textos son HTML generado aquí mismo: no entra nada del usuario.
 
 import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pct, pc, fN, hm, mayus, rngDe, NBSP } from './azar.js';
 
 const ABC = 'ABC';
+const E = NBSP + '€';
 
 // Baraja opciones y valores a la vez y devuelve el índice correcto ya barajado.
 function mezclar(R, opts, valores, ok) {
@@ -17,12 +22,73 @@ function mezclar(R, opts, valores, ok) {
 }
 
 // Repite un intento hasta que devuelva algo. Si no lo consigue, avisa (lo cazan los tests).
-function hastaQue(intento, max = 2000) {
+function hastaQue(intento, max = 4000) {
   for (let k = 0; k < max; k++) {
     const r = intento(k);
     if (r) return r;
   }
   throw new Error('Generador sin solución tras ' + max + ' intentos');
+}
+
+/* ---------- Preguntas de tres franjas ---------- */
+
+// Opciones en orden fijo (de la más favorable a la menos); valores = claves de franja.
+function franjas(lista, clave) {
+  return { opts: lista.map((f) => f.t), valores: lista.map((f) => f.k), ok: lista.findIndex((f) => f.k === clave) };
+}
+
+/* ---------- Ayuda paso a paso ---------- */
+
+// Un paso con tres opciones: la buena y dos de las otras que se lean distinto.
+function paso(R, q, buena, otras, f, exp) {
+  const vistos = new Set([f(buena)]);
+  const vals = [buena];
+  const reserva = typeof buena === 'number' ? [buena * 2, buena / 2, buena * 1.5, buena + 1, buena + 3] : [];
+  for (const x of [...otras, ...reserva]) {
+    if (vals.length === 3) break;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) continue;
+    const t = f(x);
+    if (vistos.has(t)) continue;
+    vistos.add(t);
+    vals.push(x);
+  }
+  return { q, ...mezclar(R, vals.map(f), vals, 0), exp };
+}
+
+// El último paso repite la pregunta de la situación, ya con las cuentas hechas.
+const pasoFinal = (q, r, exp) => ({ q, opts: r.opts, valores: r.valores, ok: r.ok, exp });
+
+/* ---------- Deslizador ---------- */
+
+// Rango cómodo para estimar `valor`: la respuesta no cae ni en el centro ni en un extremo,
+// y el punto de partida (el centro) está lejos de ella para que no puntúe sin moverlo.
+// `base` es la cantidad sobre la que se mide el error (el propio valor, o la duración del viaje).
+export function rangoDeslizador(R, valor, base, paso, { anchoRel = [1.2, 1.6], minimo = 0, maximo = Infinity } = {}) {
+  return hastaQue(() => {
+    const ancho = Math.max(paso * 10, Math.round((base * (anchoRel[0] + R() * (anchoRel[1] - anchoRel[0]))) / paso) * paso);
+    const f = pick(R, [0.2, 0.25, 0.3, 0.7, 0.75, 0.8]) + (R() - 0.5) * 0.06;
+    const min = Math.round((valor - f * ancho) / paso) * paso;
+    const max = min + ancho;
+    const inicio = min + Math.round(ancho / 2 / paso) * paso;
+    if (min < minimo || max > maximo) return null;
+    if (valor < min + 2 * paso || valor > max - 2 * paso) return null;
+    if (Math.abs(inicio - valor) < 0.2 * base) return null;
+    return { min: r2(min), max: r2(max), paso, inicio: r2(inicio) };
+  });
+}
+
+// Puntuación por cercanía: hasta un 5 % de error, todo; hasta un 15 %, la mitad; más, nada.
+export function puntuarDeslizador(d, x) {
+  const err = Math.abs(x - d.valor) / d.base;
+  if (err <= 0.05 + 1e-9) return { nivel: 'clavado', factor: 1 };
+  if (err <= 0.15 + 1e-9) return { nivel: 'cerca', factor: 0.5 };
+  return { nivel: 'lejos', factor: 0 };
+}
+
+// Texto de un valor del deslizador, para verlo y para el lector de pantalla.
+export function textoDeslizador(tipo, x) {
+  if (tipo === 'hora') return { ver: hm(x), leer: 'las ' + hm(x) };
+  return { ver: eur(x), leer: fmt(r2(x)).replace('−', 'menos ') + ' euros' };
 }
 
 /* ======================================================================
@@ -73,21 +139,49 @@ export function gBarato(R) {
   const best = Math.min(...effs);
   const worst = Math.max(...effs);
   const big = Math.max(...offs.map((o) => o.s));
-
-  return {
+  const r = {
     tri: true,
-    lead: `Tres formatos de <b>${c.n.toLowerCase()}</b> en el estante. Se ha caído la etiqueta pequeña del precio por ${c.uw}, y los descuentos se aplican en caja.`,
-    q: `¿Cuál sale más barato por ${c.uw}?`,
     opts: offs.map(
       (o, j) =>
         `<span class="lt">${ABC[j]}</span>${o.p ? `<span class="badge">${o.p.t}</span>` : ''}<span class="tn">${c.n}</span><span class="ts">${etiqueta(c, o.s)}</span><span class="tp">${eur(o.shown)}</span>`,
     ),
     valores: effs,
     ok: effs.indexOf(best),
+  };
+
+  // Ayuda: se sigue una oferta con promoción de principio a fin y luego se comparan las tres.
+  const conPromo = offs.map((o, j) => (o.p ? j : -1)).filter((j) => j >= 0);
+  const j = pick(R, conPromo);
+  const o = offs[j];
+  const sin = o.shown / o.s;
+  const cada = c.u === 'ud' ? `cada ${c.uw}` : `1 ${c.uw}`;
+  const pasos = [
+    paso(R, `El ${ABC[j]} trae ${etiqueta(c, o.s)} por ${eur(o.shown)}. Sin contar la oferta, ¿cuánto cuesta ${cada}?`, sin, [o.shown, o.shown * o.s, sin * 1.25], eurU, `${eur(o.shown)} ÷ ${fN(o.s)} = ${eurU(sin)}.`),
+    paso(
+      R,
+      `Ahora aplica la oferta ${o.p.t}${o.p.note ? ` (${o.p.note})` : ''}: ¿cuánto queda ${cada}?`,
+      o.eff,
+      [sin, sin * o.f * 0.8, sin * (1 - (1 - o.f) * 2)],
+      eurU,
+      `${eurU(sin)} × ${fN(o.f * 100)}${NBSP}% = ${eurU(o.eff)}.`,
+    ),
+    {
+      q: `Compara los tres precios por ${c.uw}: ¿cuál sale más barato?`,
+      opts: offs.map((x, k) => `${ABC[k]} · ${eurU(x.eff)} el ${c.uw}`),
+      valores: effs,
+      ok: r.ok,
+      exp: `El ${ABC[r.ok]}, a ${eurU(best)} el ${c.uw}.`,
+    },
+  ];
+
+  return {
+    lead: `Tres formatos de <b>${c.n.toLowerCase()}</b> en el estante. Se ha caído la etiqueta pequeña del precio por ${c.uw}, y los descuentos se aplican en caja.`,
+    q: `¿Cuál sale más barato por ${c.uw}?`,
+    ...r,
     exp: offs
       .map(
-        (o, j) =>
-          `<b>${ABC[j]}</b> · ${etiqueta(c, o.s)} a ${eur(o.shown)}${o.p ? ` con ${o.p.t}${o.p.note ? ` (${o.p.note})` : ''}` : ''} → <b class="mono">${eurU(o.eff)}</b> el ${c.uw}`,
+        (x, k) =>
+          `<b>${ABC[k]}</b> · ${etiqueta(c, x.s)} a ${eur(x.shown)}${x.p ? ` con ${x.p.t}${x.p.note ? ` (${x.p.note})` : ''}` : ''} → <b class="mono">${eurU(x.eff)}</b> el ${c.uw}`,
       )
       .join('<br>'),
     truco:
@@ -96,7 +190,8 @@ export function gBarato(R) {
         : `Pásalo todo a precio por ${c.uw}: primero quita el descuento y luego divide el precio entre la cantidad. Para tantear, compara con el formato más fácil (el de 1 ${c.uw} o el más redondo).`,
     stake: r2((worst - best) * big),
     motivo: `comprando ${etiqueta(c, big)}`,
-    datos: { variante: 'barato', ofertas: offs.map((o) => ({ s: o.s, shown: o.shown, f: o.f })) },
+    pasos,
+    datos: { variante: 'barato', ofertas: offs.map((x) => ({ s: x.s, shown: x.shown, f: x.f })) },
   };
 }
 
@@ -121,6 +216,11 @@ function cholloEncadenados(R) {
     truco: 'Dos descuentos seguidos no se suman: el segundo se aplica sobre el precio que ya está rebajado.',
     stake: r2(real - trap),
     motivo: 'que creías ahorrar de más',
+    pasos: [
+      paso(R, `¿Cuánto es el ${a}${NBSP}% de ${eur(O)}?`, (O * a) / 100, [tras1, (O * (a + 10)) / 100], eur, `El 10${NBSP}% de ${eur(O)} es ${eur(O / 10)}; por ${a / 10}, ${eur((O * a) / 100)}. Quedan ${eur(tras1)}.`),
+      paso(R, `Quedan ${eur(tras1)}. ¿Cuánto es el ${b}${NBSP}% de ${eur(tras1)}?`, (tras1 * b) / 100, [(O * b) / 100, real], eur, `Un ${b}${NBSP}% de ${eur(tras1)} son ${eur((tras1 * b) / 100)}: menos que el ${b}${NBSP}% del precio original.`),
+      paso(R, 'Entonces, ¿cuánto pagas al final?', real, [trap, tras1], eur, `${eur(tras1)} − ${eur((tras1 * b) / 100)} = ${eur(real)}.`),
+    ],
     datos: { variante: 'encadenados', O, a, b },
   };
 }
@@ -140,6 +240,11 @@ function cholloSubeBaja(R) {
     truco: 'Un porcentaje se calcula siempre sobre el precio de ese momento. Subir y bajar el mismo tanto por ciento nunca te deja donde estabas: te deja un poco por debajo.',
     stake: r2(X - now),
     motivo: 'de diferencia con septiembre',
+    pasos: [
+      paso(R, `En octubre sube un ${a}${NBSP}%. ¿Cuánto cuesta entonces?`, up, [X + a, X * (1 + a / 50)], eur, `El ${a}${NBSP}% de ${eur(X)} es ${eur((X * a) / 100)}: ${eur(X)} + ${eur((X * a) / 100)} = ${eur(up)}.`),
+      paso(R, `La rebaja es del ${a}${NBSP}% sobre ${eur(up)}. ¿Cuánto descuentan?`, (up * a) / 100, [(X * a) / 100, (up * a) / 50], eur, `El ${a}${NBSP}% de ${eur(up)} es ${eur((up * a) / 100)}, más de lo que subió.`),
+      paso(R, 'Entonces, ¿cuánto cuesta ahora?', now, [X, X + (X * a * a) / 10000], eur, `${eur(up)} − ${eur((up * a) / 100)} = ${eur(now)}.`),
+    ],
     datos: { variante: 'subebaja', X, a },
   };
 }
@@ -152,17 +257,31 @@ function cholloReduflacion(R) {
   const trap = ((Gb - Ga) / Gb) * 100;
   const m = mezclar(R, ['Nada: cuesta lo mismo', `Un ${pc(trap)}`, `Un ${pc(real)}`], [0, trap, real], 2);
   const quinta = Gb / (Gb - Ga) === 5;
+  const kA = (P / Gb) * 1000;
+  const kN = (P / Ga) * 1000;
   return {
     lead: `${it} sigue costando <b class="mono">${eur(P)}</b>, pero ahora trae <b>${Ga}${NBSP}g</b> en vez de <b>${Gb}${NBSP}g</b>.`,
     q: '¿Cuánto ha subido de verdad el precio?',
     ...m,
-    exp: `Antes: ${eur(P)} por ${Gb}${NBSP}g → ${eur((P / Gb) * 1000)} el kilo. Ahora: ${eur(P)} por ${Ga}${NBSP}g → ${eur((P / Ga) * 1000)} el kilo. Sube un <b>${pc(real)}</b>: pagas lo mismo por menos.`,
+    exp: `Antes: ${eur(P)} por ${Gb}${NBSP}g → ${eur(kA)} el kilo. Ahora: ${eur(P)} por ${Ga}${NBSP}g → ${eur(kN)} el kilo. Sube un <b>${pc(real)}</b>: pagas lo mismo por menos.`,
     truco: `Si cambia el tamaño, compara el precio por kilo, no el del paquete. ${quinta ? 'Quitar una quinta parte del producto lo encarece una cuarta parte' : 'Quitar una cuarta parte del producto lo encarece un tercio'}: siempre más de lo que parece.`,
-    stake: r2((P / Ga - P / Gb) * 1000),
+    stake: r2(kN - kA),
     motivo: 'por cada kilo',
+    pasos: [
+      paso(R, `Antes: ${eur(P)} por ${Gb}${NBSP}g. ¿A cuánto salía el kilo?`, kA, [P * (Gb / 1000), kN], eur, `En un kilo caben ${fN(1000 / Gb)} paquetes de ${Gb}${NBSP}g: ${eur(P)} × ${fN(1000 / Gb)} = ${eur(kA)}.`),
+      paso(R, `Ahora: ${eur(P)} por ${Ga}${NBSP}g. ¿A cuánto sale el kilo?`, kN, [kA, kN * 1.2], eur, `${eur(P)} × 1000 ÷ ${Ga} = ${eur(kN)}.`),
+      pasoFinal(`De ${eur(kA)} a ${eur(kN)} el kilo: ¿cuánto ha subido?`, m, `${eur(kN)} ÷ ${eur(kA)} = ${fmt(kN / kA, 3)}: sube un ${pc(real)}.`),
+    ],
     datos: { variante: 'reduflacion', Gb, Ga, P },
   };
 }
+
+const MASGRATIS = [
+  { k: 'si', t: 'Sí: ahora sale más barato por kilo' },
+  { k: 'igual', t: `Da casi igual (menos de un 3${NBSP}% de diferencia)` },
+  { k: 'no', t: 'No: ahora sale más caro por kilo' },
+];
+export const franjaMasGratis = (ratio) => (ratio <= 0.97 ? 'si' : ratio >= 1.03 ? 'no' : 'igual');
 
 function cholloMasGratis(R) {
   const prod = pick(R, [
@@ -170,25 +289,34 @@ function cholloMasGratis(R) {
     ['Tu cacao en polvo de siempre', 'cacao'],
     ['Tus cereales de siempre', 'cereales'],
   ]);
-  const { S, P, P2, a1, a2 } = hastaQue(() => {
+  const objetivo = pick(R, ['si', 'igual', 'no']);
+  const { S, P, P2, a1, a2, ratio } = hastaQue(() => {
     const S = pick(R, [400, 500, 750]);
     const P = p9(ri(R, 180, 420) / 100);
-    const P2 = p9(P * pick(R, [1.08, 1.12, 1.3, 1.32]));
+    const k = { si: [1.02, 1.12], igual: [1.18, 1.22], no: [1.28, 1.38] }[objetivo];
+    const P2 = p9(P * (k[0] + R() * (k[1] - k[0])));
     const a1 = (P / S) * 1000;
     const a2 = (P2 / (S * 1.2)) * 1000;
-    return Math.abs(a2 / a1 - 1) >= 0.03 ? { S, P, P2, a1, a2 } : null;
+    const ratio = a2 / a1;
+    // Lejos de las fronteras del 3 %: al menos un 15 % del umbral.
+    const lejos = Math.abs(Math.abs(ratio - 1) - 0.03) >= 0.0045;
+    return franjaMasGratis(ratio) === objetivo && lejos ? { S, P, P2, a1, a2, ratio } : null;
   });
-  const gana = a2 < a1;
+  const fr = franjaMasGratis(ratio);
+  const r = franjas(MASGRATIS, fr);
   return {
     lead: `${prod[0]}: antes, <b>${S}${NBSP}g</b> por <b class="mono">${eur(P)}</b>. Ahora el paquete dice <b>«¡20${NBSP}% más gratis!»</b>: ${S * 1.2}${NBSP}g por <b class="mono">${eur(P2)}</b>.`,
     q: '¿Ha salido ganando el cliente?',
-    opts: ['Sí: ahora sale más barato por kilo', 'No: ahora sale más caro por kilo'],
-    valores: [true, false],
-    ok: gana ? 0 : 1,
-    exp: `El precio ha subido un ${pc((P2 / P - 1) * 100)}, y el paquete trae un 20${NBSP}% más. Antes: ${eur(a1)} el kilo. Ahora: ${eur(a2)} el kilo. ${gana ? 'Esta vez el regalo es de verdad.' : 'El «gratis» lo pagas en la subida de precio.'}`,
+    ...r,
+    exp: `El precio ha subido un ${pc((P2 / P - 1) * 100)}, y el paquete trae un 20${NBSP}% más. Antes: ${eur(a1)} el kilo. Ahora: ${eur(a2)} el kilo. ${fr === 'si' ? 'Esta vez el regalo es de verdad.' : fr === 'no' ? 'El «gratis» lo pagas en la subida de precio.' : 'La subida se come casi todo el regalo: ni ganas ni pierdes.'}`,
     truco: 'Un «X % más gratis» solo es regalo si el precio ha subido menos que ese X %.',
-    stake: r2(Math.abs(a2 - a1)),
+    stake: r2(Math.max(Math.abs(a2 - a1), 0.5)),
     motivo: 'por kilo',
+    pasos: [
+      paso(R, `Antes: ${S}${NBSP}g por ${eur(P)}. ¿A cuánto salía el kilo?`, a1, [P, a2 * 1.15], eur, `${eur(P)} × 1000 ÷ ${S} = ${eur(a1)}.`),
+      paso(R, `Ahora: ${S * 1.2}${NBSP}g por ${eur(P2)}. ¿A cuánto sale el kilo?`, a2, [P2, (P2 / S) * 1000], eur, `${eur(P2)} × 1000 ÷ ${S * 1.2} = ${eur(a2)}.`),
+      pasoFinal(`De ${eur(a1)} a ${eur(a2)} el kilo: ¿ha salido ganando el cliente?`, r, `La diferencia es de un ${pc(Math.abs(ratio - 1) * 100)}.`),
+    ],
     datos: { variante: 'masgratis', S, P, P2 },
   };
 }
@@ -209,39 +337,87 @@ const ITEMS = [
   ['Merluza', 5.5, 9.5], ['Lechuga', 0.7, 1.3], ['Manzanas (1 kg)', 1.9, 2.9],
 ];
 
-export function gCubero(R) {
-  const { its, T, B, rd } = hastaQue(() => {
-    const its = shuf(R, ITEMS)
-      .slice(0, ri(R, 5, 6))
-      .map(([n, a, b]) => {
-        let c = ri(R, Math.round(a * 100), Math.round(b * 100));
-        c = c - (c % 10) + pick(R, [5, 9, 9, 0]);
-        return [n, c];
-      });
-    const Tc = its.reduce((s, i) => s + i[1], 0);
-    const T = Tc / 100;
-    const sg = R() < 0.5 ? -1 : 1;
-    const B = Math.round(T + sg * (1.2 + R() * 2.4));
-    const dif = Math.abs(B - T);
-    if (dif < 1.2 || dif > 3.6) return null;
-    // El tanteo (redondear a medio euro) tiene que dar la misma respuesta, con holgura.
-    const rd = its.map((i) => Math.round(i[1] / 50) / 2);
-    const sumaRd = rd.reduce((a, b) => a + b, 0);
-    if (Math.sign(sumaRd - B) !== Math.sign(T - B) || Math.abs(sumaRd - B) < 0.5) return null;
-    return { its: its.map(([n, c]) => [n, c / 100]), T, B, rd };
+const CUBERO = [
+  { k: 'sobra', t: `Sí, y me sobran más de 2${E}` },
+  { k: 'justo', t: `Sí, pero muy justo (menos de 2${E})` },
+  { k: 'falta', t: 'No, me falta' },
+];
+// m = monedero − cesta. Frontera en 0 y en 2 €.
+export const franjaCubero = (m) => (m >= 2 ? 'sobra' : m >= 0 ? 'justo' : 'falta');
+// Distancia a la frontera más cercana.
+export const bordeCubero = (m) => Math.min(Math.abs(m), Math.abs(m - 2));
+
+function cesta(R) {
+  const its = shuf(R, ITEMS)
+    .slice(0, ri(R, 5, 6))
+    .map(([n, a, b]) => {
+      let c = ri(R, Math.round(a * 100), Math.round(b * 100));
+      c = c - (c % 10) + pick(R, [5, 9, 9, 0]);
+      return [n, c];
+    });
+  const T = its.reduce((s, i) => s + i[1], 0) / 100;
+  const rd = its.map((i) => Math.round(i[1] / 50) / 2);
+  return { its: its.map(([n, c]) => [n, c / 100]), T, rd, sumaRd: rd.reduce((a, b) => a + b, 0) };
+}
+
+const ticketCesta = (its, pie = '') => `<div class="ticket">${its.map((i) => `<div><span>${i[0]}</span><span>${eur(i[1])}</span></div>`).join('')}${pie}</div>`;
+
+export function gCubero(R, op = {}) {
+  const truco = 'Redondea cada precio al medio euro más cercano y suma. Unos redondeos suben y otros bajan, y el error casi se compensa.';
+
+  if (op.formato === 'deslizador') {
+    const { its, T, rd, sumaRd } = hastaQue(() => {
+      const c = cesta(R);
+      // El tanteo (redondear a medio euro) tiene que dar en el clavo.
+      return Math.abs(c.sumaRd - c.T) <= 0.045 * c.T ? c : null;
+    });
+    const d = { ...rangoDeslizador(R, T, T, 0.5), valor: T, base: T, tipo: 'eur', etiqueta: 'Total de la cesta' };
+    return {
+      lead: 'Vas a la caja sin móvil a mano. Esto es lo que llevas en la cesta:',
+      extra: ticketCesta(its),
+      q: '¿Cuánto suma la cesta, más o menos?',
+      deslizador: d,
+      exp: `Redondeando a medio euro: ${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}. La cuenta exacta da <b>${eur(T)}</b>.`,
+      truco,
+      stake: r2(Math.max(1, Math.round(T * 0.2 * 2) / 2)),
+      motivo: 'que se pueden colar en caja sin que te des cuenta',
+      pasos: [
+        paso(R, `Redondea a medio euro los dos primeros: ${eur(its[0][1])} y ${eur(its[1][1])}. ¿Cuánto suman?`, rd[0] + rd[1], [rd[0] + rd[1] + 1, Math.max(0.5, rd[0] + rd[1] - 1)], eur, `${fN(rd[0])} + ${fN(rd[1])} = ${eur(rd[0] + rd[1])}.`),
+        paso(R, 'Ahora redondea y suma todos: ¿cuánto da, más o menos?', sumaRd, [sumaRd + 2.5, sumaRd - 2.5, sumaRd + 5], eur, `${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}.`),
+      ],
+      datos: { variante: 'cubero-suma', precios: its.map((i) => i[1]) },
+    };
+  }
+
+  const objetivo = pick(R, ['sobra', 'justo', 'falta']);
+  const { its, T, B, rd, sumaRd } = hastaQue(() => {
+    const c = cesta(R);
+    const m0 = { sobra: [2.4, 4.4], justo: [0.4, 1.6], falta: [-3.6, -0.4] }[objetivo];
+    const B = Math.round(c.T + m0[0] + R() * (m0[1] - m0[0]));
+    const m = B - c.T;
+    const mt = B - c.sumaRd;
+    // Respuesta clara (a un 15 % del umbral de 2 € de cualquier frontera)
+    // y el tanteo de medio euro lleva a la misma franja.
+    if (franjaCubero(m) !== objetivo || bordeCubero(m) < 0.3) return null;
+    if (franjaCubero(mt) !== objetivo || bordeCubero(mt) < 0.25) return null;
+    return { ...c, B };
   });
-  const llega = T <= B;
+  const m = B - T;
+  const r = franjas(CUBERO, franjaCubero(m));
   return {
     lead: 'Vas al súper con lo justo y sin móvil a mano. Esto es lo que llevas en la cesta:',
-    extra: `<div class="ticket">${its.map((i) => `<div><span>${i[0]}</span><span>${eur(i[1])}</span></div>`).join('')}<div class="tot"><span>En el monedero</span><span>${eur(B)}</span></div></div>`,
+    extra: ticketCesta(its, `<div class="tot"><span>En el monedero</span><span>${eur(B)}</span></div>`),
     q: '¿Te llega el dinero?',
-    opts: ['Sí, me llega', 'No, me falta'],
-    valores: [true, false],
-    ok: llega ? 0 : 1,
-    exp: `Redondeando a medio euro: ${rd.map((x) => fN(x)).join(' + ')} = ${eur(rd.reduce((a, b) => a + b, 0))}. La cuenta exacta da ${eur(T)}, así que ${llega ? `<b>te sobran ${eur(B - T)}</b>` : `<b>te faltan ${eur(T - B)}</b>`}.`,
-    truco: 'Redondea cada precio al medio euro más cercano y suma. Unos redondeos suben y otros bajan, y el error casi se compensa.',
-    stake: r2(Math.abs(B - T)),
+    ...r,
+    exp: `Redondeando a medio euro: ${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}. La cuenta exacta da ${eur(T)}, así que ${m >= 0 ? `<b>te sobran ${eur(m)}</b>` : `<b>te faltan ${eur(-m)}</b>`}.`,
+    truco,
+    stake: r2(Math.max(Math.abs(m), 1)),
     motivo: 'de margen',
+    pasos: [
+      paso(R, `Redondea a medio euro los dos primeros: ${eur(its[0][1])} y ${eur(its[1][1])}. ¿Cuánto suman?`, rd[0] + rd[1], [rd[0] + rd[1] + 1, Math.max(0.5, rd[0] + rd[1] - 1)], eur, `${fN(rd[0])} + ${fN(rd[1])} = ${eur(rd[0] + rd[1])}.`),
+      paso(R, 'Ahora redondea y suma todos: ¿cuánto da, más o menos?', sumaRd, [sumaRd + 2.5, sumaRd - 2.5, sumaRd + 5], eur, `${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}.`),
+      pasoFinal(`La cesta ronda los ${eur(sumaRd)} y llevas ${eur(B)}. ¿Te llega?`, r, `${eur(B)} − ${eur(sumaRd)} = ${eur(B - sumaRd)}, más o menos.`),
+    ],
     datos: { variante: 'cubero', precios: its.map((i) => i[1]), B },
   };
 }
@@ -250,21 +426,31 @@ export function gCubero(R) {
    4 · A escote
    ====================================================================== */
 
-function escotePropina(R) {
+function escotePropina(R, op) {
   const N = ri(R, 3, 6);
   const T = ri(R, 300, 900) / 10;
   const ok = (T * 1.1) / N;
-  const m = mezclar(R, [eur(ok), eur(T / N + T * 0.1), eur(T / N)], [ok, T / N + T * 0.1, T / N], 0);
-  return {
+  const comun = {
     lead: `Cena con amigos. La cuenta son <b class="mono">${eur(T)}</b> y queréis dejar un <b>10${NBSP}%</b> de propina. Sois <b>${N}</b>.`,
     q: '¿Cuánto pone cada uno?',
-    ...m,
     exp: `El 10${NBSP}% de ${eur(T)} es ${eur(T * 0.1)}. Total con propina: ${eur(T * 1.1)}. Entre ${N}: <b>${eur(ok)}</b> cada uno.`,
     truco: 'Para sacar el 10 %, corre la coma un lugar a la izquierda. Suma primero la propina y reparte después.',
     stake: r2(T * 0.1 - (T * 0.1) / N),
     motivo: 'por cabeza',
-    datos: { variante: 'propina', T, N },
+    pasos: [
+      paso(R, `¿Cuánto es el 10${NBSP}% de ${eur(T)}?`, T * 0.1, [T * 0.01, T * 0.2], eur, `Corre la coma un lugar: ${eur(T)} → ${eur(T * 0.1)}.`),
+      paso(R, '¿Cuánto es la cuenta con la propina?', T * 1.1, [T + 10, T * 1.2], eur, `${eur(T)} + ${eur(T * 0.1)} = ${eur(T * 1.1)}.`),
+      paso(R, `Entre ${N}, ¿cuánto pone cada uno?`, ok, [T / N, T / N + T * 0.1], eur, `${eur(T * 1.1)} ÷ ${N} = ${eur(ok)}.`),
+    ],
   };
+  if (op.formato === 'deslizador') {
+    return {
+      ...comun,
+      deslizador: { ...rangoDeslizador(R, ok, ok, 0.5), valor: ok, base: ok, tipo: 'eur', etiqueta: 'Lo que pone cada uno' },
+      datos: { variante: 'propina-desl', T, N },
+    };
+  }
+  return { ...comun, ...mezclar(R, [eur(ok), eur(T / N + T * 0.1), eur(T / N)], [ok, T / N + T * 0.1, T / N], 0), datos: { variante: 'propina', T, N } };
 }
 
 function escoteViaje(R) {
@@ -281,12 +467,18 @@ function escoteViaje(R) {
     truco: 'Calcula primero la parte de cada uno. Después mira quién puso de más y quién de menos.',
     stake: r2(Math.abs(2 * S - X)),
     motivo: 'mal repartidos',
+    pasos: [
+      paso(R, '¿Cuánto se gastó entre todos?', 3 * S, [X + Y + 10, 2 * S], eur, `${eur(X)} + ${eur(Y)} = ${eur(3 * S)}.`),
+      paso(R, '¿Cuánto le toca poner a cada uno?', S, [(3 * S) / 2, X / 2], eur, `${eur(3 * S)} ÷ 3 = ${eur(S)}.`),
+      paso(R, `${A} puso ${eur(X)} y le tocaban ${eur(S)}. ¿Cuánto le tiene que dar ${M}?`, X - S, [S, X / 2], eur, `${eur(X)} − ${eur(S)} = ${eur(X - S)}.`),
+    ],
     datos: { variante: 'viaje', X, Y },
   };
 }
 
-export function gEscote(R) {
-  return R() < 0.5 ? escotePropina(R) : escoteViaje(R);
+export function gEscote(R, op = {}) {
+  if (op.formato === 'deslizador') return escotePropina(R, op);
+  return R() < 0.5 ? escotePropina(R, op) : escoteViaje(R);
 }
 
 /* ======================================================================
@@ -326,11 +518,12 @@ export function gSeis(R) {
     const per = a / r.b;
     if (!Number.isInteger(ok)) return null;
     const q = (x) => cantidad(x, u, n, sg);
-    let ds = [a * 2, a, ok + per, ok - per, u ? null : a + N - r.b].filter((x) => x && x > 0 && x !== ok && Number.isInteger(x));
+    let ds = [a * 2, a, ok + per, ok - per, u ? 0 : a + N - r.b].filter((x) => x && x > 0 && x !== ok && Number.isInteger(x));
     ds = [...new Set(ds)];
     if (ds.length < 2) return null;
     ds = shuf(R, ds).slice(0, 2);
     const m = mezclar(R, [q(ok), ...ds.map(q)], [ok, ...ds], 0);
+    const veces = (x) => `× ${fN(x)}`;
     return {
       lead: `Receta de <b>${r.n.toLowerCase()}</b> para <b>${r.b} personas</b>. Hoy coméis <b>6</b>.`,
       extra: `<div class="ticket">${r.i.map(([n2, a2, u2, s2]) => `<div><span>${mayus(n2)}</span><span>${cantidad(a2, u2, n2, s2)}</span></div>`).join('')}</div>`,
@@ -340,6 +533,11 @@ export function gSeis(R) {
       truco: TIP[r.b],
       stake: ri(R, 2, 4),
       motivo: 'en ingredientes que sobran o faltan',
+      pasos: [
+        paso(R, `La receta es para ${r.b} y vais a ser 6. ¿Por cuánto hay que multiplicar?`, N / r.b, [r.b / N, N - r.b, 2], veces, `6 ÷ ${r.b} = ${fN(N / r.b)}: ${TIP[r.b].split(':')[0].toLowerCase()}.`),
+        paso(R, `¿Cuánta cantidad de ${n} toca por persona?`, per, [a / 2, per * 2], q, `${q(a)} ÷ ${r.b} = ${q(per)}.`),
+        paso(R, `Y para 6 personas, ¿cuánta?`, ok, ds, q, `${q(per)} × 6 = ${q(ok)}.`),
+      ],
       datos: { variante: 'seis', a, b: r.b, contable: !u },
     };
   });
@@ -349,6 +547,14 @@ export function gSeis(R) {
    6 · ¿Llego?
    ====================================================================== */
 
+const AUTOBUS = [
+  { k: 'sobra', t: `Sí, con margen (5${NBSP}min o más)` },
+  { k: 'justo', t: `Sí, muy justo (menos de 5${NBSP}min)` },
+  { k: 'falta', t: 'No, lo pierdo' },
+];
+// d = minutos que sobran al llegar a la parada.
+export const franjaAutobus = (d) => (d >= 5 ? 'sobra' : d >= 0 ? 'justo' : 'falta');
+
 function llegoAutobus(R) {
   const hh = ri(R, 7, 20);
   const mm = ri(R, 35, 54);
@@ -357,16 +563,16 @@ function llegoAutobus(R) {
   const c = ri(R, 4, 10);
   const t = pick(R, ['comprar el pan', 'sacar dinero', 'pasar por correos', 'recoger un paquete']);
   const arr = now + w + c;
-  const d = (R() < 0.5 ? -1 : 1) * ri(R, 2, 5);
+  // Lejos de las fronteras (0 y 5 min): nunca 0 ni 5 justos.
+  const d = pick(R, [() => ri(R, 6, 10), () => ri(R, 1, 4), () => -ri(R, 2, 6)])();
   const bus = arr + d;
   const toH = 60 - mm;
+  const r = franjas(AUTOBUS, franjaAutobus(d));
   return {
     lead: `Quieres coger el autobús. Antes tienes que ${t}.`,
     extra: `<div class="chips"><span class="chip">Ahora<b>${hm(now)}</b></span><span class="chip">Andando a la parada<b>${w}${NBSP}min</b></span><span class="chip">${mayus(t)}<b>${c}${NBSP}min</b></span><span class="chip">Sale el autobús<b>${hm(bus)}</b></span></div>`,
     q: '¿Llegas a cogerlo?',
-    opts: ['Sí, llego', 'No, lo pierdo'],
-    valores: [true, false],
-    ok: d >= 0 ? 0 : 1,
+    ...r,
     exp:
       (w + c >= toH
         ? `Necesitas ${w} + ${c} = ${w + c} min. Hasta las ${hm((hh + 1) * 60)} hay ${toH} min, y te quedan ${w + c - toH} más. `
@@ -375,60 +581,93 @@ function llegoAutobus(R) {
     truco: 'Con horas, cuenta primero hasta la hora en punto y después suma lo que te quede.',
     stake: ri(R, 8, 14),
     motivo: 'de taxi si lo pierdes',
+    pasos: [
+      paso(R, '¿Cuántos minutos necesitas en total?', w + c, [w, w + c + 10, Math.abs(w - c)], (x) => `${x}${NBSP}min`, `${w} + ${c} = ${w + c} min.`),
+      paso(R, `Si ahora son las ${hm(now)}, ¿a qué hora llegas a la parada?`, arr, [arr - 10, arr + 10, now + w], hm, `Hasta las ${hm((hh + 1) * 60)} van ${toH} min; ${w + c >= toH ? `te quedan ${w + c - toH}: las ${hm(arr)}` : `te sobra hora: las ${hm(arr)}`}.`),
+      pasoFinal(`Llegas a las ${hm(arr)} y sale a las ${hm(bus)}. ¿Lo coges?`, r, d >= 0 ? `Te sobran ${d} min.` : `Te faltan ${-d} min.`),
+    ],
     datos: { variante: 'autobus', now, w, c, bus },
   };
 }
 
-function llegoTren(R) {
+function llegoTren(R, op) {
   let mm, M;
   do {
     mm = pick(R, [25, 30, 35, 40, 45, 50, 55]);
     M = pick(R, [25, 35, 40, 45, 50, 55]);
   } while (mm + M <= 60);
   const quien = pick(R, ['Tu hermana', 'Tu padre', 'Una amiga']);
-  const dep = ri(R, 7, 18) * 60 + mm;
+  const dep = ri(R, 7, 17) * 60 + mm;
   const H = ri(R, 1, 4);
-  const arr = dep + H * 60 + M;
-  const m = mezclar(R, [hm(arr), hm(arr - 60), hm(arr + 60)], [arr, arr - 60, arr + 60], 0);
+  const dur = H * 60 + M;
+  const arr = dep + dur;
   const tras = dep + H * 60;
-  return {
+  const comun = {
     lead: `Tu tren sale a las <b class="mono">${hm(dep)}</b> y el viaje dura <b>${H}${NBSP}h y ${M}${NBSP}min</b>. ${quien} va a recogerte a la estación.`,
     q: '¿A qué hora le dices que llegas?',
-    ...m,
     exp: `${hm(dep)} + ${H}${NBSP}h = ${hm(tras)}. Sumar ${M}${NBSP}min pasa de la hora en punto: ${60 - mm}${NBSP}min hasta las ${hm((Math.floor(tras / 60) + 1) * 60)} y ${M - (60 - mm)} más. Llegas a las <b>${hm(arr)}</b>.`,
     truco: 'Suma primero las horas y luego los minutos. Al pasar de 60 minutos, se suma una hora más.',
     stake: 3,
     motivo: 'de aparcamiento esperándote',
-    datos: { variante: 'tren', dep, H, M },
+    pasos: [
+      paso(R, `Suma primero las horas: ${hm(dep)} + ${H}${NBSP}h. ¿Qué hora es?`, tras, [tras + 60, tras - 60, dep + M], hm, `${hm(dep)} + ${H}${NBSP}h = ${hm(tras)}.`),
+      paso(R, `Ahora suma los ${M}${NBSP}min a las ${hm(tras)}. ¿A qué hora llegas?`, arr, [arr - 60, arr + 60, tras + M - 40], hm, `${60 - mm}${NBSP}min hasta las ${hm((Math.floor(tras / 60) + 1) * 60)} y ${M - (60 - mm)} más: las ${hm(arr)}.`),
+    ],
   };
+  if (op.formato === 'deslizador') {
+    return {
+      ...comun,
+      deslizador: { ...rangoDeslizador(R, arr, dur, 5, { anchoRel: [0.9, 1.3], minimo: dep + 15, maximo: 23 * 60 + 55 }), valor: arr, base: dur, tipo: 'hora', etiqueta: 'Hora de llegada' },
+      datos: { variante: 'tren-desl', dep, H, M },
+    };
+  }
+  return { ...comun, ...mezclar(R, [hm(arr), hm(arr - 60), hm(arr + 60)], [arr, arr - 60, arr + 60], 0), datos: { variante: 'tren', dep, H, M } };
 }
 
-export function gLlego(R) {
-  return R() < 0.55 ? llegoAutobus(R) : llegoTren(R);
+export function gLlego(R, op = {}) {
+  if (op.formato === 'deslizador') return llegoTren(R, op);
+  return R() < 0.55 ? llegoAutobus(R) : llegoTren(R, op);
 }
 
 /* ======================================================================
    7 · Cuota o por uso
    ====================================================================== */
 
+const GIMNASIO = [
+  { k: 'cuota', t: 'La cuota mensual' },
+  { k: 'igual', t: `Da casi igual (menos de 3${E} de diferencia)` },
+  { k: 'sueltas', t: 'Pagar cada entrada suelta' },
+];
+// dif = lo que cuestan las sueltas − la cuota. Umbral: 3 € al mes.
+export const franjaGimnasio = (dif) => (dif >= 3 ? 'cuota' : dif <= -3 ? 'sueltas' : 'igual');
+
 function cuotaGimnasio(R) {
-  let M, E, v;
-  do {
-    M = ri(R, 25, 45);
-    E = pick(R, [4, 5, 6, 7]);
-    v = ri(R, 3, 10);
-  } while (Math.abs(M - v * E) < 4);
-  const gana = M < v * E ? 'cuota' : 'sueltas';
-  const m = mezclar(R, ['La cuota mensual', 'Pagar cada entrada suelta'], ['cuota', 'sueltas'], gana === 'cuota' ? 0 : 1);
+  const objetivo = pick(R, ['cuota', 'igual', 'sueltas']);
+  const { M, E: Ep, v } = hastaQue(() => {
+    const M = ri(R, 25, 45);
+    const E = pick(R, [4, 5, 6, 7]);
+    const v = ri(R, 3, 10);
+    const dif = v * E - M;
+    // Enteros: |dif| ≥ 4 o ≤ 2, nunca a menos de un 15 % del umbral de 3 €.
+    const claro = Math.abs(dif) >= 4 || Math.abs(dif) <= 2;
+    return claro && franjaGimnasio(dif) === objetivo ? { M, E, v } : null;
+  });
+  const dif = v * Ep - M;
+  const fr = franjaGimnasio(dif);
+  const r = franjas(GIMNASIO, fr);
   return {
-    lead: `El gimnasio del barrio cobra <b class="mono">${eur(M)}</b> al mes o <b class="mono">${eur(E)}</b> por entrada suelta. Sueles ir unas <b>${v} veces</b> al mes.`,
+    lead: `El gimnasio del barrio cobra <b class="mono">${eur(M)}</b> al mes o <b class="mono">${eur(Ep)}</b> por entrada suelta. Sueles ir unas <b>${v} veces</b> al mes.`,
     q: '¿Qué te sale más barato?',
-    ...m,
-    exp: `Entradas sueltas: ${v} × ${eur(E)} = ${eur(v * E)}. Cuota: ${eur(M)}. ${gana === 'cuota' ? 'Gana la cuota' : 'Ganan las entradas sueltas'} por <b>${eur(Math.abs(M - v * E))}</b> al mes.`,
-    truco: `Divide la cuota entre el precio de una entrada: ${M} ÷ ${E} ≈ ${fmt(M / E, 1)}. Si vas más veces que eso, compensa la cuota.`,
-    stake: Math.abs(M - v * E),
+    ...r,
+    exp: `Entradas sueltas: ${v} × ${eur(Ep)} = ${eur(v * Ep)}. Cuota: ${eur(M)}. ${fr === 'cuota' ? `Gana la cuota por <b>${eur(dif)}</b> al mes.` : fr === 'sueltas' ? `Ganan las entradas sueltas por <b>${eur(-dif)}</b> al mes.` : `La diferencia es de <b>${eur(Math.abs(dif))}</b> al mes: casi igual.`}`,
+    truco: `Divide la cuota entre el precio de una entrada: ${M} ÷ ${Ep} ≈ ${fmt(M / Ep, 1)}. Si vas más veces que eso, compensa la cuota.`,
+    stake: Math.max(Math.abs(dif), 2),
     motivo: 'al mes',
-    datos: { variante: 'gimnasio', M, E, v },
+    pasos: [
+      paso(R, `Si vas ${v} veces, ¿cuánto pagas en entradas sueltas?`, v * Ep, [v * Ep + Ep, M, v + Ep], eur, `${v} × ${eur(Ep)} = ${eur(v * Ep)}.`),
+      pasoFinal(`Sueltas: ${eur(v * Ep)}. Cuota: ${eur(M)}. ¿Qué te sale más barato?`, r, `La diferencia es de ${eur(Math.abs(dif))} al mes.`),
+    ],
+    datos: { variante: 'gimnasio', M, E: Ep, v },
   };
 }
 
@@ -455,6 +694,11 @@ function cuotaMetro(R) {
     truco: 'Calcula lo que pagarías en el mes con cada opción y quédate con la más baja. Ojo: los bonos se compran enteros.',
     stake: r2(so[1] - so[0]),
     motivo: 'frente a la segunda opción',
+    pasos: [
+      paso(R, `Con billetes sencillos, ¿cuánto pagas por ${n} viajes?`, cs[0], [cs[0] + 10, s * (n - 5)], eur, `${n} × ${eur(s)} = ${eur(cs[0])}.`),
+      paso(R, `¿Cuántos bonos de 10 necesitas y cuánto cuestan?`, cs[1], [(n / 10) * b + b, Math.max(1, nb - 1) * b + 0.5], (v) => `${eur(v)}`, `Necesitas ${nb} ${nb === 1 ? 'bono' : 'bonos'}: ${nb} × ${eur(b)} = ${eur(cs[1])}.`),
+      pasoFinal(`Sencillos ${eur(cs[0])}, bonos ${eur(cs[1])}, abono ${eur(A)}. ¿Qué te conviene?`, m, `Lo más barato son ${eur(so[0])}.`),
+    ],
     datos: { variante: 'metro', s, b, A, n },
   };
 }
@@ -469,36 +713,56 @@ export function gCuota(R) {
 
 export const CONSUMO = 0.06; // litros por kilómetro
 
+const GASOLINERA = [
+  { k: 'ahorro', t: `Sí, ahorro más de 1${E}` },
+  { k: 'igual', t: `Da casi igual (menos de 1${E} de diferencia)` },
+  { k: 'pierdo', t: 'No, pierdo dinero' },
+];
+// neto = ahorro al llenar − gasolina del desvío. Umbral: 1 €.
+export const franjaGasolinera = (neto) => (neto >= 1 ? 'ahorro' : neto <= -1 ? 'pierdo' : 'igual');
+export const bordeGasolinera = (neto) => Math.abs(Math.abs(neto) - 1);
+
 function penaGasolinera(R) {
+  const objetivo = pick(R, ['ahorro', 'igual', 'pierdo']);
   const { L, p1, D, d, ex, sv } = hastaQue(() => {
     const L = ri(R, 35, 50);
     const p1 = ri(R, 1550, 1750) / 1000;
-    const D = pick(R, [0.04, 0.05, 0.06, 0.08, 0.1]);
-    const d = ri(R, 3, 15);
-    const ex = 2 * d * CONSUMO * (p1 - D);
+    const D = pick(R, [0.03, 0.04, 0.05, 0.06, 0.08, 0.1]);
     const sv = L * D;
-    // El truco de «10 céntimos por km» tiene que dar la misma respuesta.
+    // Se elige el desvío para acercarse a la franja buscada.
+    const meta = { ahorro: [1.4, 2.6], igual: [-0.6, 0.6], pierdo: [-2.4, -1.4] }[objetivo];
+    const t = meta[0] + R() * (meta[1] - meta[0]);
+    const d = Math.round((sv - t) / (2 * CONSUMO * (p1 - D)));
+    if (d < 2 || d > 25) return null;
+    const ex = 2 * d * CONSUMO * (p1 - D);
+    const neto = sv - ex;
+    // El truco de «10 céntimos por km» lleva a la misma franja.
     const tanteo = sv - 2 * d * 0.1;
-    if (Math.abs(sv - ex) < 0.6 || Math.sign(tanteo) !== Math.sign(sv - ex) || Math.abs(tanteo) < 0.3) return null;
+    if (franjaGasolinera(neto) !== objetivo || bordeGasolinera(neto) < 0.15) return null;
+    if (franjaGasolinera(tanteo) !== objetivo || bordeGasolinera(tanteo) < 0.1) return null;
     return { L, p1, D, d, ex, sv };
   });
   const f3 = (x) => fmt(x, 3);
-  const compensa = sv > ex;
+  const neto = sv - ex;
+  const r = franjas(GASOLINERA, franjaGasolinera(neto));
   return {
     lead: `Vas a llenar el depósito: <b>${L} litros</b>. La gasolinera de al lado está a <b class="mono">${f3(p1)}${NBSP}€/l</b>. Otra, a <b>${d}${NBSP}km</b> de tu camino, está a <b class="mono">${f3(p1 - D)}${NBSP}€/l</b>. Tu coche gasta unos 6 litros cada 100${NBSP}km.`,
     q: '¿Merece la pena el desvío?',
-    opts: ['Sí, compensa', 'No, no compensa'],
-    valores: [true, false],
-    ok: compensa ? 0 : 1,
-    exp: `Ahorro al llenar: ${L}${NBSP}l × ${Math.round(D * 100)} céntimos = ${eur(sv)}. Desvío: ${2 * d}${NBSP}km entre ida y vuelta, que gastan ${fmt(2 * d * CONSUMO, 2)}${NBSP}l, unos ${eur(ex)}. ${compensa ? `Ganas <b>${eur(sv - ex)}</b>.` : `Pierdes <b>${eur(ex - sv)}</b>.`}`,
+    ...r,
+    exp: `Ahorro al llenar: ${L}${NBSP}l × ${Math.round(D * 100)} céntimos = ${eur(sv)}. Desvío: ${2 * d}${NBSP}km entre ida y vuelta, que gastan ${fmt(2 * d * CONSUMO, 2)}${NBSP}l, unos ${eur(ex)}. ${neto >= 0 ? `Ganas <b>${eur(neto)}</b>.` : `Pierdes <b>${eur(-neto)}</b>.`}`,
     truco: 'Cada kilómetro en coche cuesta unos 10 céntimos de gasolina. Cuenta el camino de ida y también el de vuelta.',
-    stake: r2(Math.abs(sv - ex)),
+    stake: r2(Math.max(Math.abs(neto), 1)),
     motivo: 'en el viaje',
+    pasos: [
+      paso(R, `Al llenar ${L} litros con ${Math.round(D * 100)} céntimos menos por litro, ¿cuánto ahorras?`, sv, [sv * 10, L * 0.01 * Math.round(D * 100 + 2)], eur, `${L} × ${Math.round(D * 100)} céntimos = ${eur(sv)}.`),
+      paso(R, `El desvío son ${d}${NBSP}km de ida y otros tantos de vuelta. A 10 céntimos el km, ¿cuánto cuesta?`, 0.2 * d, [0.1 * d, 0.4 * d], eur, `${2 * d}${NBSP}km × 10 céntimos = ${eur(0.2 * d)}.`),
+      pasoFinal(`Ahorras ${eur(sv)} y el desvío cuesta unos ${eur(0.2 * d)}. ¿Merece la pena?`, r, `${eur(sv)} − ${eur(0.2 * d)} = ${eur(sv - 0.2 * d)}, más o menos.`),
+    ],
     datos: { variante: 'gasolinera', L, p1, D, d },
   };
 }
 
-function penaPlazos(R) {
+function penaPlazos(R, op) {
   const { C, n, q, tot } = hastaQue(() => {
     const C = ri(R, 6, 24) * 25;
     const n = pick(R, [3, 6, 12]);
@@ -507,21 +771,33 @@ function penaPlazos(R) {
     return Math.abs(q - (tot - C)) > 1 ? { C, n, q, tot } : null;
   });
   const it = pick(R, ['Una televisión', 'Un móvil', 'Un sofá', 'Una lavadora']);
-  const m = mezclar(R, [eur(tot - C), 'Nada, sale igual', eur(q)], [r2(tot - C), 0, q], 0);
-  return {
+  const extra = r2(tot - C);
+  const comun = {
     lead: `${it} cuesta <b class="mono">${eur(C)}</b> al contado, o «${n} cómodos plazos de <b class="mono">${eur(q)}</b>».`,
-    q: 'Si eliges los plazos, ¿cuánto pagas de más?',
-    ...m,
-    exp: `${n} × ${eur(q)} = ${eur(tot)}. Menos ${eur(C)}: pagas <b>${eur(tot - C)}</b> de más, un ${pc((tot / C - 1) * 100)} más caro.`,
+    q: op.formato === 'deslizador' ? '¿Cuánto pagas de más con los plazos?' : 'Si eliges los plazos, ¿cuánto pagas de más?',
+    exp: `${n} × ${eur(q)} = ${eur(tot)}. Menos ${eur(C)}: pagas <b>${eur(extra)}</b> de más, un ${pc((tot / C - 1) * 100)} más caro.`,
     truco: 'Antes de decir que sí, multiplica la cuota por el número de plazos y compáralo con el precio al contado.',
-    stake: r2(tot - C),
+    stake: extra,
     motivo: 'de recargo',
-    datos: { variante: 'plazos', C, n, q },
+    pasos: [
+      paso(R, `${n} plazos de ${eur(q)}: ¿cuánto pagas en total?`, tot, [tot + 100, q * (n - 1)], eur, `${n} × ${eur(q)} = ${eur(tot)}.`),
+      paso(R, `Al contado son ${eur(C)}. ¿Cuánto pagas de más?`, extra, [q, extra * 2, extra + 25], eur, `${eur(tot)} − ${eur(C)} = ${eur(extra)}.`),
+    ],
   };
+  if (op.formato === 'deslizador') {
+    const pasoD = extra < 40 ? 1 : 2;
+    return {
+      ...comun,
+      deslizador: { ...rangoDeslizador(R, extra, extra, pasoD), valor: extra, base: extra, tipo: 'eur', etiqueta: 'Lo que pagas de más' },
+      datos: { variante: 'plazos-desl', C, n, q },
+    };
+  }
+  return { ...comun, ...mezclar(R, [eur(extra), 'Nada, sale igual', eur(q)], [extra, 0, q], 0), datos: { variante: 'plazos', C, n, q } };
 }
 
-export function gPena(R) {
-  return R() < 0.5 ? penaGasolinera(R) : penaPlazos(R);
+export function gPena(R, op = {}) {
+  if (op.formato === 'deslizador') return penaPlazos(R, op);
+  return R() < 0.5 ? penaGasolinera(R) : penaPlazos(R, op);
 }
 
 /* ======================================================================
@@ -539,6 +815,10 @@ export const TYPES = [
   ['pena', '¿Merece la pena?', gPena],
 ];
 
+// Tipos que tienen versión con deslizador. En cada partida, 2 de ellos la usan.
+export const CON_DESLIZADOR = ['cubero', 'llego', 'pena', 'escote'];
+export const DESLIZADORES_POR_PARTIDA = 2;
+
 // Orden de tipos: en la partida del día, el día n empieza por el tipo n mod 8.
 export function ordenDeTipos({ diaria, dia, semilla }) {
   if (diaria) return TYPES.map((_, j) => TYPES[(((dia + j) % 8) + 8) % 8]);
@@ -548,5 +828,12 @@ export function ordenDeTipos({ diaria, dia, semilla }) {
 // Las 8 rondas de una partida. Cada tipo usa su propia semilla derivada.
 export function crearRondas({ diaria, dia, semilla }) {
   const base = diaria ? 'tanteo-' + dia : semilla;
-  return ordenDeTipos({ diaria, dia, semilla: base }).map(([id, name, g]) => ({ id, name, ...g(rngDe(base + '-' + id)) }));
+  const tipos = ordenDeTipos({ diaria, dia, semilla: base });
+  const candidatos = tipos.map((t) => t[0]).filter((id) => CON_DESLIZADOR.includes(id));
+  const desl = shuf(rngDe(base + '-deslizador'), candidatos).slice(0, DESLIZADORES_POR_PARTIDA);
+  return tipos.map(([id, name, g]) => ({
+    id,
+    name,
+    ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones' }),
+  }));
 }

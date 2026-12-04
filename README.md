@@ -10,11 +10,14 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 - La **partida del día** es igual para todo el mundo en la misma fecha. Cada día empieza por un tipo distinto.
 - Al terminarla puedes jugar **partidas libres**, con situaciones y orden al azar.
 - Si aciertas, lo que había en juego se suma a **«Ahorrado»**. Si fallas, va a **«Se te escapa»**.
+- Las preguntas de «¿sí o no?» tienen **tres franjas** («con margen», «muy justo», «no»), con la respuesta siempre lejos de las fronteras, para que no se acierte por chiripa.
+- En **2 de las 8 situaciones** se responde con un **deslizador**: dentro del 5 % te llevas todo lo que había en juego («¡Clavado!»), dentro del 15 %, la mitad («Muy cerca»); más lejos, se escapa («Lejos»).
+- Si fallas, **«¿Lo vemos juntos?»** te lleva a la respuesta con 2 o 3 preguntas más pequeñas. Es opcional y no cambia la puntuación.
 - Al final puedes compartir el resultado:
 
   ```
   Tanteo · 3 de diciembre
-  🟦🟦🟥🟦🟦🟦🟥🟦
+  🟦🟦🟥🟦🟨🟦🟥🟦
   Ahorrado: 23,40 €
   ```
 
@@ -39,7 +42,8 @@ manifest.webmanifest    Manifiesto de la PWA (instalable)
 service-worker.js       Caché para jugar sin conexión
 css/estilos.css         Estilos (modo claro y oscuro)
 js/azar.js              Azar con semilla, formato español y fechas locales
-js/generadores.js       Un generador por tipo de situación
+js/generadores.js       Un generador por tipo de situación (con su deslizador y su ayuda paso a paso)
+js/datos.js             Formato de lo guardado y migración desde versiones anteriores
 js/juego.js             Estado, interfaz, puntuación, guardado y compartir
 icons/                  Logo «Palotes» e iconos (ver icons/README.md)
 tests/                  Tests de los generadores
@@ -64,6 +68,7 @@ Hace falta Node 18 o posterior. No hay dependencias que instalar:
 ```sh
 node tests/generadores.test.js        # 5000 situaciones por tipo
 node tests/generadores.test.js 20000  # o las que quieras
+node tests/datos.test.js              # migración de lo guardado
 node tests/web.test.js                # manifiesto, <head>, imagen para compartir y service worker
 npm test                              # todo
 ```
@@ -82,7 +87,7 @@ También comprueban que la partida del día es la misma para todo el mundo, que 
 
 El juego se publica con GitHub Pages desde la rama `main`, en la carpeta raíz.
 
-Al cambiar cualquier archivo del juego, **sube `VERSION` en `service-worker.js`** (`tanteo-v2` → `tanteo-v3`) para que los móviles que ya lo tienen instalado descarguen la versión nueva. El service worker:
+Al cambiar cualquier archivo del juego, **sube `VERSION` en `service-worker.js`** (`tanteo-vN` → `tanteo-vN+1`) para que los móviles que ya lo tienen instalado descarguen la versión nueva. El service worker:
 
 - descarga los archivos sin pasar por la caché HTTP (`cache: 'reload'`) y borra las cachés `tanteo-…` de versiones anteriores al activarse;
 - pide primero a la red la página, el código y los estilos (con 4 s de margen; sin conexión, usa lo guardado), para que nunca se mezclen archivos de dos versiones;
@@ -96,8 +101,10 @@ La imagen para compartir en redes es `icons/og-tanteo.png` (1200×630). Se gener
 
 Todo se guarda en el `localStorage` del navegador y no sale de él:
 
-- `tanteo.dia`: las respuestas de la partida del día. Al volver ese día se ve el resumen, y una partida a medias continúa donde se dejó.
+- `tanteo.dia`: las respuestas de la partida del día (`{ v: 2, dia, res, terminada }`; cada respuesta lleva el tipo, los puntos —1, ½ o 0— y lo ganado). Al volver ese día se ve el resumen, y una partida a medias continúa donde se dejó.
 - `tanteo.stats`: partidas jugadas, aciertos, total ahorrado y racha de días seguidos jugando.
+
+Si cambia el formato, `js/datos.js` migra lo guardado al arrancar sin perder nada (lo comprueba `tests/datos.test.js`). Si una partida del día se empezó con una versión anterior del juego, se respetan las respuestas dadas y el resto de situaciones sale de la partida nueva, sin repetir tipo.
 - `tanteo.bienvenida`: si ya se ha visto la pantalla de bienvenida.
 - `tanteo.letra`: tamaño de letra elegido con el botón «A A» (1 normal, 2 grande, 3 muy grande). Se aplica con la variable CSS `--escala` en la raíz, antes de pintar.
 

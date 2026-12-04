@@ -161,6 +161,7 @@ main {
 #rail .cur { background: var(--ink); }
 #rail .ok { background: var(--blue); }
 #rail .ko { background: var(--red); }
+#rail .medio { background: linear-gradient(90deg, var(--blue) 50%, color-mix(in srgb, var(--ink) 18%, transparent) 50%); }
 
 #score {
   display: flex;
@@ -380,6 +381,158 @@ main {
   white-space: nowrap;
 }
 
+/* ---------- Deslizador ---------- */
+
+.desl {
+  --thumb: 34px;
+  margin-top: 4px;
+}
+
+.desl-cab {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.desl-cab label {
+  font-size: 0.9375rem;
+  color: var(--mut);
+}
+
+.desl-cab output {
+  font: 600 2rem/1.1 'IBM Plex Mono', ui-monospace, monospace;
+  white-space: nowrap;
+}
+
+.desl-pista {
+  position: relative;
+  margin: 10px 0 2px;
+}
+
+.desl input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.desl input[type='range']::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--tag);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.desl input[type='range']::-moz-range-track {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--tag);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.desl input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((12px - var(--thumb)) / 2);
+  border-radius: 50%;
+  background: var(--ink);
+  border: 4px solid var(--card);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.desl input[type='range']::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border-radius: 50%;
+  background: var(--ink);
+  border: 4px solid var(--card);
+  box-shadow: 0 0 0 2px var(--ink);
+  box-sizing: border-box;
+}
+
+.desl input[type='range']:disabled { cursor: default; opacity: 0.75; }
+
+/* Marca de la respuesta buena sobre la pista */
+.desl-marca {
+  position: absolute;
+  top: 100%;
+  left: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--p, 0.5));
+  transform: translateX(-50%);
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--blue);
+  color: var(--on-ink);
+  font: 600 0.875rem/1.4 'IBM Plex Mono', ui-monospace, monospace;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.desl-marca::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 3px;
+  height: 26px;
+  transform: translateX(-50%);
+  background: var(--blue);
+}
+
+.desl.revelado .desl-pista { margin-bottom: 34px; }
+
+.desl-ext {
+  display: flex;
+  justify-content: space-between;
+  font: 500 0.8125rem 'IBM Plex Mono', ui-monospace, monospace;
+  color: var(--mut);
+}
+
+/* ---------- Ayuda paso a paso ---------- */
+
+.guia {
+  margin-top: 12px;
+  padding: 12px 14px 4px;
+  border: 2px dashed var(--line);
+  border-radius: 12px;
+}
+
+.guia-n {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.guia-q {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  margin: 4px 0 10px;
+}
+
+.guia-q:focus { outline: none; }
+
+.guia .opt { min-height: 48px; font-size: 1rem; }
+
+.guia-salta { margin: 8px 0; }
+
+.enlace {
+  border: 0;
+  background: none;
+  padding: 8px 0;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--mut);
+}
+
 /* ---------- Respuesta ---------- */
 
 .fb {
@@ -398,6 +551,7 @@ main {
 .fb .verdict { margin: 0 0 6px; }
 .verdict.ok { color: var(--blue); }
 .verdict.ko { color: var(--red); }
+.verdict.medio { color: var(--ink); }
 
 .fb .stake {
   font-size: 0.875rem;
@@ -469,6 +623,7 @@ main {
 
 .sum .si { color: var(--blue); font-weight: 800; }
 .sum .no { color: var(--red); font-weight: 800; }
+.sum .mitad { color: var(--blue); font-weight: 800; }
 
 #msg {
   font-size: 0.875rem;

@@ -4,6 +4,6 @@
   "description": "Tanteo: juego diario de cuentas a ojo",
   "type": "module",
   "scripts": {
-    "test": "node tests/generadores.test.js && node tests/web.test.js"
+    "test": "node tests/generadores.test.js && node tests/datos.test.js && node tests/web.test.js"
   }
 }
