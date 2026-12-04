@@ -12,7 +12,7 @@
 
 import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, NBSP } from './azar.js';
 import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
-import { ABC, E, mezclar, hastaQue, franjas, paso, pasoFinal, rangoDeslizador, nivel, segun } from './comun.js';
+import { ABC, E, mezclar, hastaQue, franjas, opciones, paso, pasoFinal, rangoDeslizador, nivel, segun } from './comun.js';
 export { nivel } from './comun.js';
 
 export { puntuarDeslizador, textoDeslizador, rangoDeslizador } from './comun.js';
@@ -136,7 +136,8 @@ function cholloEncadenados(R, op) {
   const tras1 = O * (1 - a / 100);
   const real = tras1 * (1 - b / 100);
   const trap = O * (1 - (a + b) / 100);
-  const m = mezclar(R, [eur(trap), eur(real), eur(tras1)], [trap, real, tras1], 1);
+  // Trampas: sumar los descuentos, aplicar solo uno de los dos.
+  const m = opciones(R, real, [trap, tras1, O * (1 - b / 100)], eur);
   return {
     lead: `${it} de <span class="was">${eur(O)}</span> lleva dos carteles: <b>−${a}${NBSP}%</b> en la etiqueta y <b>−${b}${NBSP}% extra</b> en caja.`,
     q: '¿Cuánto pagas al final?',
@@ -161,7 +162,9 @@ function cholloSubeBaja(R, op) {
   const it = pick(R, ['una tostadora', 'una plancha', 'una batidora', 'una freidora de aire']);
   const up = X * (1 + a / 100);
   const now = up * (1 - a / 100);
-  const m = mezclar(R, [`${eur(X)}, lo mismo que antes`, eur(now), eur(X + (X * a * a) / 10000)], [X, now, X + (X * a * a) / 10000], 1);
+  const dl = (X * a * a) / 10000;
+  // Trampas: volver al precio de antes, pasarse por arriba, quitar el descuento sobre el precio viejo o restar dos veces.
+  const m = opciones(R, now, [X, X + dl, X * (1 - a / 100), X - 2 * dl], (x) => (x === X ? `${eur(X)}, lo mismo que antes` : eur(x)));
   return {
     lead: `En septiembre ${it} costaba <b class="mono">${eur(X)}</b>. En octubre la subieron un <b>${a}${NBSP}%</b>. Ahora, en rebajas, la anuncian con un <b>−${a}${NBSP}%</b>.`,
     q: '¿Cuánto cuesta ahora?',
@@ -186,7 +189,7 @@ function cholloReduflacion(R, op) {
   const it = pick(R, ['Una bolsa de patatas fritas', 'Una caja de cereales', 'Un paquete de café', 'Una tableta de chocolate']);
   const real = (Gb / Ga - 1) * 100;
   const trap = ((Gb - Ga) / Gb) * 100;
-  const m = mezclar(R, ['Nada: cuesta lo mismo', `Un ${pc(trap)}`, `Un ${pc(real)}`], [0, trap, real], 2);
+  const m = opciones(R, real, [trap, 0], (x) => (x === 0 ? 'Nada: cuesta lo mismo' : `Un ${pc(x)}`));
   const quinta = Gb / (Gb - Ga) === 5;
   const kA = (P / Gb) * 1000;
   const kN = (P / Ga) * 1000;
@@ -385,7 +388,8 @@ function escotePropina(R, op) {
       datos: { variante: 'propina-desl', dificultad: nivel(op).d, T, N },
     };
   }
-  return { ...comun, ...mezclar(R, [eur(ok), eur(T / N + T * 0.1), eur(T / N)], [ok, T / N + T * 0.1, T / N], 0), datos: { variante: 'propina', dificultad: nivel(op).d, T, N } };
+  // Trampas: sin propina, propina entera para cada uno, un 20 %, restar la propina en vez de sumarla.
+  return { ...comun, ...opciones(R, ok, [T / N, T / N + T * 0.1, (T * 1.2) / N, (T * 0.9) / N], eur), datos: { variante: 'propina', dificultad: nivel(op).d, T, N } };
 }
 
 function escoteViaje(R, op) {
@@ -395,7 +399,8 @@ function escoteViaje(R, op) {
   const S = nv.facil ? ri(R, 5, 12) * 5 : nv.dificil ? ri(R, 2500, 6000) / 100 : ri(R, 25, 60);
   const X = nv.facil ? ri(R, S / 5 + 1, (2 * S) / 5 - 1) * 5 : nv.dificil ? ri(R, Math.round(S * 100) + 500, Math.round(S * 200) - 500) / 100 : ri(R, S + 5, 2 * S - 5);
   const Y = r2(3 * S - X);
-  const m = mezclar(R, [eur(X - S), eur(S), eur(X / 2)], [X - S, S, X / 2], 0);
+  // Trampas: darle su parte entera, la mitad de lo que pagó, la mitad de la deuda, lo que le deben a la otra persona.
+  const m = opciones(R, X - S, [S, X / 2, (X - S) / 2, 2 * S - X], eur);
   return {
     lead: `Fin de semana entre tres. <b>${A}</b> pagó el hotel (<b class="mono">${eur(X)}</b>), <b>${L}</b> la gasolina (<b class="mono">${eur(Y)}</b>) y <b>${M}</b>, todavía nada.`,
     q: `Si todos ponen lo mismo, ¿cuánto le da ${M} a ${A}?`,
@@ -458,11 +463,12 @@ export function gSeis(R, op = {}) {
     const per = a / r.b;
     if (!Number.isInteger(ok)) return null;
     const q = (x) => cantidad(x, u, n, sg);
-    let ds = [a * 2, a, ok + per, ok - per, u ? 0 : a + N - r.b].filter((x) => x && x > 0 && x !== ok && Number.isInteger(x));
-    ds = [...new Set(ds)];
-    if (ds.length < 2) return null;
-    ds = shuf(R, ds).slice(0, 2);
-    const m = mezclar(R, [q(ok), ...ds.map(q)], [ok, ...ds], 0);
+    // Trampas: el doble, lo mismo, una persona de más o de menos, multiplicar por 6, sumar personas.
+    let ds = [a * 2, a, ok + per, ok - per, a * N, u ? 0 : a + N - r.b].filter((x) => x && x > 0 && x !== ok && Number.isInteger(x));
+    ds = shuf(R, [...new Set(ds)]);
+    // Cantidades enteras: sin reserva de × 1,5. Hacen falta trampas a los dos lados.
+    if (!ds.some((x) => x < ok) || !ds.some((x) => x > ok)) return null;
+    const m = opciones(R, ok, ds, q, []);
     const veces = (x) => `× ${fN(x)}`;
     return {
       lead: `Receta de <b>${r.n.toLowerCase()}</b> para <b>${r.b} personas</b>. Hoy coméis <b>6</b>.`,
@@ -564,7 +570,8 @@ function llegoTren(R, op) {
       datos: { variante: 'tren-desl', dificultad: nv.d, dep, H, M },
     };
   }
-  return { ...comun, ...mezclar(R, [hm(arr), hm(arr - 60), hm(arr + 60)], [arr, arr - 60, arr + 60], 0), datos: { variante: 'tren', dificultad: nv.d, dep, H, M } };
+  // Trampas: una hora de más o de menos al pasar de 60 minutos; media hora de más o de menos.
+  return { ...comun, ...opciones(R, arr, [arr - 60, arr + 60, arr - 30, arr + 30], hm, []), datos: { variante: 'tren', dificultad: nv.d, dep, H, M } };
 }
 
 export function gLlego(R, op = {}) {
@@ -617,15 +624,18 @@ function cuotaGimnasio(R, op) {
 
 function cuotaMetro(R, op) {
   const nv = nivel(op);
+  // Primero, qué conviene (las tres por igual); luego, un mes en que sea así.
+  const objetivo = pick(R, [0, 1, 2]);
   const x = hastaQue(() => {
     const s = pick(R, segun(nv, [1.5, 2], [1.5, 1.7, 2], [1.55, 1.65, 1.75, 1.85]));
     const b = Math.round(s * 10 * pick(R, [0.55, 0.6, 0.65]) * 10) / 10;
     const A = nv.facil ? ri(R, 7, 9) * 5 : ri(R, 32, 45);
-    const n = pick(R, segun(nv, [10, 20, 30, 40], [10, 16, 20, 24, 30, 40, 46], [16, 24, 36, 46, 52]));
+    // Con pocos viajes, compensan los sencillos.
+    const n = objetivo === 0 ? pick(R, segun(nv, [2, 3, 4, 5], [2, 3, 4, 5, 6], [4, 5, 6, 7])) : pick(R, segun(nv, [10, 20, 30, 40, 50], [10, 16, 20, 24, 30, 40, 46, 52], [16, 24, 36, 46, 52, 58]));
     const cs = [s * n, Math.ceil(n / 10) * b, A];
     const so = cs.slice().sort((p, q) => p - q);
     // Los domingos, la mejor opción gana por menos.
-    return so[1] - so[0] >= (nv.dificil ? 1 : 1.5) ? { s, b, A, n, cs, so } : null;
+    return cs.indexOf(so[0]) === objetivo && so[1] - so[0] >= (nv.dificil ? 1 : 1.5) ? { s, b, A, n, cs, so } : null;
   });
   const { s, b, A, n, cs, so } = x;
   const okI = cs.indexOf(so[0]);
@@ -740,7 +750,8 @@ function penaPlazos(R, op) {
       datos: { variante: 'plazos-desl', dificultad: nv.d, C, n, q },
     };
   }
-  return { ...comun, ...mezclar(R, [eur(extra), 'Nada, sale igual', eur(q)], [extra, 0, q], 0), datos: { variante: 'plazos', dificultad: nv.d, C, n, q } };
+  // Trampas: nada, una cuota, el total pagado, lo de más en cada cuota.
+  return { ...comun, ...opciones(R, extra, [0, q, tot, extra / n], (x) => (x === 0 ? 'Nada, sale igual' : eur(x))), datos: { variante: 'plazos', dificultad: nv.d, C, n, q } };
 }
 
 export function gPena(R, op = {}) {

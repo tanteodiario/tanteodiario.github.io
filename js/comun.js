@@ -39,21 +39,39 @@ export function franjas(lista, clave) {
 
 /* ---------- Ayuda paso a paso ---------- */
 
-// Un paso con tres opciones: la buena y dos de las otras que se lean distinto.
-export function paso(R, q, buena, otras, f, exp) {
+// Tres opciones: la buena y dos trampas que se lean distinto.
+// `otras`: las trampas, de la más a la menos creíble (el 0 vale si se da aquí, p. ej. «Nada, sale igual»).
+// `reserva`: más candidatas por si faltan; por defecto, la buena × 1,5 y × 2, y entre 1,5 y entre 2
+// (redondeadas si la buena es un número entero).
+// Para que no se pueda acertar sin hacer la cuenta, primero se sortea si la buena será la menor,
+// la del medio o la mayor de las tres (entre lo que permitan las trampas), y luego se eligen.
+const reservaDe = (b) => (Number.isInteger(b) ? [Math.round(b * 1.5), Math.round(b / 1.5), b * 2, Math.round(b / 2)] : [b * 1.5, b / 1.5, b * 2, b / 2]);
+
+export function opciones(R, buena, otras, f, reserva = reservaDe(buena)) {
   const vistos = new Set([f(buena)]);
-  const vals = [buena];
-  const reserva = typeof buena === 'number' ? [buena * 2, buena / 2, buena * 1.5, buena + 1, buena + 3] : [];
-  for (const x of [...otras, ...reserva]) {
-    if (vals.length === 3) break;
-    if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) continue;
+  const debajo = [];
+  const encima = [];
+  const candidatas = [...otras.map((x) => [x, true]), ...reserva.map((x) => [x, false])];
+  for (const [x, propia] of candidatas) {
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || (x === 0 && !propia)) continue;
     const t = f(x);
     if (vistos.has(t)) continue;
     vistos.add(t);
-    vals.push(x);
+    (x < buena ? debajo : encima).push(x);
   }
-  return { q, ...mezclar(R, vals.map(f), vals, 0), exp };
+  const puestos = [];
+  if (encima.length >= 2) puestos.push(0);
+  if (debajo.length && encima.length) puestos.push(1);
+  if (debajo.length >= 2) puestos.push(2);
+  if (!puestos.length) throw new Error('opciones: faltan trampas para ' + f(buena));
+  const puesto = pick(R, puestos);
+  const trampas = puesto === 0 ? encima.slice(0, 2) : puesto === 1 ? [debajo[0], encima[0]] : debajo.slice(0, 2);
+  const vals = [buena, ...trampas];
+  return mezclar(R, vals.map(f), vals, 0);
 }
+
+// Un paso de la ayuda: una pregunta con sus opciones (como las de arriba) y su explicación.
+export const paso = (R, q, buena, otras, f, exp, reserva) => ({ q, ...opciones(R, buena, otras, f, reserva), exp });
 
 // El último paso repite la pregunta de la situación, ya con las cuentas hechas.
 export const pasoFinal = (q, r, exp) => ({ q, opts: r.opts, valores: r.valores, ok: r.ok, exp });
@@ -64,9 +82,14 @@ export const pasoFinal = (q, r, exp) => ({ q, opts: r.opts, valores: r.valores, 
 // y el punto de partida (el centro) está lejos de ella para que no puntúe sin moverlo.
 // `base` es la cantidad sobre la que se mide el error (el propio valor, o la duración del viaje).
 export function rangoDeslizador(R, valor, base, paso, { anchoRel = [1.2, 1.6], minimo = 0, maximo = Infinity } = {}) {
-  return hastaQue(() => {
+  const lado = R() < 0.5;
+  return hastaQue((k) => {
     const ancho = Math.max(paso * 10, Math.round((base * (anchoRel[0] + R() * (anchoRel[1] - anchoRel[0]))) / paso) * paso);
-    const f = pick(R, [0.2, 0.25, 0.3, 0.7, 0.75, 0.8]) + (R() - 0.5) * 0.06;
+    // El lado (respuesta a la izquierda o a la derecha) se sortea una vez: si se volviera a
+    // sortear en cada intento, ganaría el lado que choca menos con los límites.
+    // Si en ese lado no cabe, se prueba el otro.
+    const izquierda = k < 200 ? lado : !lado;
+    const f = pick(R, izquierda ? [0.2, 0.25, 0.3] : [0.7, 0.75, 0.8]) + (R() - 0.5) * 0.06;
     const min = Math.round((valor - f * ancho) / paso) * paso;
     const max = min + ancho;
     const inicio = min + Math.round(ancho / 2 / paso) * paso;

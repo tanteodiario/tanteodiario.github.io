@@ -4,7 +4,7 @@
 // Devuelven lo mismo que los de generadores.js (ver la cabecera de ese archivo).
 
 import { ri, pick, shuf, r2, fmt, eur, fN, miles, NBSP } from './azar.js';
-import { ABC, mezclar, hastaQue, franjas, paso, pasoFinal, nivel, segun } from './comun.js';
+import { ABC, mezclar, hastaQue, franjas, opciones, paso, pasoFinal, nivel, segun } from './comun.js';
 
 const W = NBSP + 'W';
 const G_ = NBSP + 'g';
@@ -198,7 +198,7 @@ function facturaAparato(R, op) {
   const p = precioKwh(R, op);
   const k = (P / 1000) * t;
   const c = k * p;
-  const m = paso(R, '', c, [c * 10, t !== 1 ? (P / 1000) * p : c * 2, c / 10], eur);
+  const m = opciones(R, c, [c * 10, t !== 1 ? (P / 1000) * p : c * 2, c / 10], eur);
   return {
     lead: `${ap} de casa es de <b>${miles(P)}${W}</b> y lo tienes encendido <b>${tiempo(t)}</b>. El kWh te sale a <b class="mono">${fKwh(p)}</b>.`,
     q: '¿Cuánto te cuesta, más o menos?',
@@ -224,7 +224,7 @@ function facturaEstufa(R, op) {
   const p = precioKwh(R, op);
   const k = (P / 1000) * h * d;
   const c = k * p;
-  const m = paso(R, '', c, [c / d, c * 10, (c * 3) / d], eur);
+  const m = opciones(R, c, [c / d, c * 10, (c * 3) / d], eur);
   return {
     lead: `En invierno enciendes una estufa de <b>${miles(P)}${W}</b> toda la tarde: unas <b>${h} horas</b>, <b>${d} tardes</b> al mes. El kWh está a <b class="mono">${fKwh(p)}</b>.`,
     q: '¿Cuánto suma la estufa en la factura del mes?',
@@ -253,7 +253,7 @@ function facturaEspera(R, op) {
   const p = precioKwh(R, op);
   const k = (P * 8760) / 1000;
   const c = k * p;
-  const m = paso(R, '', c, [c * 10, c / 10, c * 100], eur);
+  const m = opciones(R, c, [c * 10, c / 10, c * 100], eur);
   return {
     lead: `${ap} gasta <b>${fN(P)}${W}</b> sin parar, las 24 horas del día, todo el año. El kWh está a <b class="mono">${fKwh(p)}</b>.`,
     q: '¿Cuánto te cuesta al año?',
@@ -281,7 +281,7 @@ function facturaLavadora(R, op) {
   const pv = nv.facil ? 0.1 : ri(R, 8, 12) / 100;
   const k = (P / 1000) * t * n * 4;
   const c = k * (pp - pv);
-  const m = paso(R, '', c, [c / 4, c * 10, k * pp], eur);
+  const m = opciones(R, c, [c / 4, c * 10, k * pp], eur);
   return {
     lead: `Tu lavadora calienta el agua a <b>${miles(P)}${W}</b> durante <b>${tiempo(t)}</b> en cada lavado, y pones <b>${n}</b> a la semana. En hora punta el kWh está a <b class="mono">${fKwh(pp)}</b>; en hora valle, a <b class="mono">${fKwh(pv)}</b>.`,
     q: '¿Cuánto ahorras en un mes (4 semanas) si las pones en hora valle?',
@@ -325,7 +325,7 @@ function viajeMoneda(R, op) {
   const pr = pick(R, nv.facil ? precios.filter(Number.isInteger) : precios);
   const v = pr / tasa;
   const local = (x) => `${miles(x, Number.isInteger(x) ? 0 : 2)}${NBSP}${mo.s}`;
-  const m = paso(R, '', v, [pr * tasa, pr, v * 1.6, v * 0.6], eur);
+  const m = opciones(R, v, [pr * tasa, pr, v * 1.6, v * 0.6], eur);
   return {
     lead: `Estás en ${mo.sitio}. El cambio está a <b class="mono">1${NBSP}€ = ${fN(tasa)}${NBSP}${mo.s}</b>, y ${cosa} cuesta <b class="mono">${local(pr)}</b>.`,
     q: '¿Cuánto es en euros, más o menos?',
@@ -353,7 +353,8 @@ function viajeGrados(R, op) {
   const F = nv.facil ? ri(R, 5, 9) * 10 : nv.dificil ? ri(R, 41, 95) : ri(R, 8, 19) * 5;
   const C = ((F - 32) * 5) / 9;
   const gr = (x) => `unos ${Math.round(x)}${NBSP}°C`;
-  const m = paso(R, '', C, [F - 32, F, C + 12, C - 10].filter((x) => Math.abs(x - C) >= 6), gr);
+  const lejos = (xs) => xs.filter((x) => Math.abs(x - C) >= 6);
+  const m = opciones(R, C, lejos([F - 32, F, C + 12, C - 10]), gr, lejos([C / 2, C - 15, C + 18]));
   return {
     lead: `En la previsión del tiempo de tu viaje pone <b class="mono">${F}${NBSP}°F</b>.`,
     q: '¿Qué temperatura es, más o menos?',
@@ -377,7 +378,7 @@ function viajeMillas(R, op) {
   const mi = pick(R, segun(nv, [20, 40, 60, 80, 100], [20, 30, 40, 50, 60, 70, 80, 100, 120], [35, 45, 65, 75, 85, 110, 130]));
   const km = mi * 1.609344;
   const f = (x) => `unos ${Math.round(x)}${NBSP}km`;
-  const m = paso(R, '', km, [mi, mi / 1.6, mi * 3], f);
+  const m = opciones(R, km, [mi, mi / 1.6, mi * 3, mi * 2.2], f);
   return {
     lead: `Vas en coche por Inglaterra. Un cartel dice que faltan <b class="mono">${mi} millas</b> para llegar.`,
     q: '¿Cuántos kilómetros son?',
@@ -401,7 +402,7 @@ function viajePulgadas(R, op) {
   const pu = pick(R, segun(nv, [40, 50, 60], [32, 40, 43, 50, 55, 65, 75], [43, 55, 65, 75, 85]));
   const cm = pu * 2.54;
   const f = (x) => `unos ${Math.round(x)}${NBSP}cm`;
-  const m = paso(R, '', cm, [pu, pu * 2, pu * 4], f);
+  const m = opciones(R, cm, [pu, pu * 2, pu * 4, pu * 3.2], f);
   return {
     lead: `En una tienda de Nueva York, una tele anuncia <b class="mono">${pu} pulgadas</b> de diagonal.`,
     q: '¿Cuánto mide la diagonal en centímetros?',
@@ -443,7 +444,7 @@ function etiquetaRacion(R, op) {
   const rac = pick(R, raciones.filter(vale));
   const a = (p100 * rac) / 100;
   const g = (x) => fN(Math.round(x * 10) / 10) + G_;
-  const m = paso(R, '', p100, [a, p100 * 2, a * 2], g);
+  const m = opciones(R, p100, [a, p100 * 2, a * 2], g);
   return {
     lead: `La etiqueta de ${prod} dice: <b>${g(a)} de ${nut} por ración</b>. En letra pequeña: «ración = ${rac}${G_}».`,
     q: `¿Cuánto ${nut} hay en 100${G_}?`,
@@ -477,7 +478,7 @@ function etiquetaRaciones(R, op) {
     const P = k * s;
     return Number.isInteger(P / rac) ? { rac, s, k, P, etiq: P / rac } : null;
   });
-  const m = paso(R, '', k, [etiq, Math.round(etiq / 2), k + 4], (x) => `Para ${x} ${x === 1 ? 'vez' : 'veces'}`);
+  const m = opciones(R, k, [etiq, Math.round(etiq / 2), k + 4, k - 2], (x) => `Para ${x} ${x === 1 ? 'vez' : 'veces'}`, [k + 2, k - 3, k + 6].filter((x) => x >= 1));
   return {
     lead: `El paquete ${prod} trae <b>${miles(P)}${G_}</b> y presume: «<b>${etiq} raciones</b> de ${rac}${G_}». Tú te sirves unos <b>${s}${G_}</b> cada vez.`,
     q: '¿Para cuántas veces te llega de verdad?',
@@ -559,7 +560,7 @@ const veces = (x) => `${miles(x)} ${x === 1 ? 'vez' : 'veces'}`;
 function juegoSemanas(R, op) {
   const v = PRIMITIVA / 52;
   const f = (x) => `Unos ${miles(redondo(x))} años`;
-  const m = paso(R, '', v, [v / 100, v / 10000], f);
+  const m = opciones(R, v, [v / 100, v * 100, v / 10000, v * 10000], f, []);
   return {
     lead: `Acertar los 6 números de la Primitiva con una apuesta es <b>1 entre ${miles(PRIMITIVA)}</b>. Pongamos que juegas una apuesta cada semana.`,
     q: '¿Cuánto tardarías, de media, en acertar los 6?',
@@ -581,7 +582,7 @@ function juegoSemanas(R, op) {
 function juegoCaras(R, op) {
   const v = Math.round(Math.log2(PRIMITIVA));
   const f = (x) => `${x} caras seguidas`;
-  const m = paso(R, '', v, [6, 10, 60], f);
+  const m = opciones(R, v, [6, 10, 60, 100], f, []);
   return {
     lead: `Acertar los 6 números de la Primitiva con una apuesta es <b>1 entre ${miles(PRIMITIVA)}</b>. Para hacerte una idea, compáralo con tirar una moneda al aire.`,
     q: '¿Cuántas caras seguidas tendrías que sacar para que fuera igual de difícil?',
@@ -602,7 +603,7 @@ function juegoCaras(R, op) {
 
 function juegoGordo(R, op) {
   const f = (x) => `Unos ${miles(x)} años`;
-  const m = paso(R, '', NAVIDAD, [1000, 100], f);
+  const m = opciones(R, NAVIDAD, [1000, 10000000, 100, 1000000], f, []);
   return {
     lead: `En la Lotería de Navidad hay <b>${miles(NAVIDAD)} números</b>, y un décimo lleva uno. Pongamos que compras un décimo cada año.`,
     q: '¿Cuántos años tardarías, de media, en que te tocase el Gordo?',
@@ -623,7 +624,7 @@ function juegoGordo(R, op) {
 
 function juegoEuromillones(R, op) {
   const v = EUROMILLONES / PRIMITIVA;
-  const m = paso(R, '', v, [2, 100, 1000], veces);
+  const m = opciones(R, v, [2, 100, 1000, 5], veces, []);
   return {
     lead: `Acertar el Euromillones (5 números y 2 estrellas) es <b>1 entre ${miles(EUROMILLONES)}</b>. La Primitiva es <b>1 entre ${miles(PRIMITIVA)}</b>.`,
     q: '¿Cuántas veces más difícil es el Euromillones?',
@@ -648,7 +649,7 @@ function juegoGasto(R, op) {
   const Y = pick(R, segun(nv, [10, 20], [10, 20, 30, 40], [15, 25, 35]));
   const v = w * 52 * Y;
   const f = (x) => `${miles(x)}${NBSP}€`;
-  const m = paso(R, '', v, [v / 10, v * 10, w * 12 * Y], f);
+  const m = opciones(R, v, [v / 10, v * 10, w * 12 * Y, w * 365 * Y], f, []);
   const apuestas = v; // a 1 € la apuesta
   return {
     lead: `Te gastas <b>${w}${NBSP}€ a la semana</b> en la Primitiva (cada apuesta cuesta 1${NBSP}€) durante <b>${Y} años</b>.`,
@@ -697,7 +698,7 @@ function pesetasAEuros(R, op) {
   const [cosa, precios] = pick(R, cosas);
   const P = pick(R, precios.filter(vale));
   const v = P / PTA;
-  const m = paso(R, '', v, [P / 100, v * 6, v / 6, P / 1000], eur);
+  const m = opciones(R, v, [P / 100, v * 6, v / 6, P / 1000], eur);
   return {
     lead: `En 2001, ${cosa} costaba unas <b>${pta(P)}</b>.`,
     q: '¿Cuántos euros eran?',
@@ -720,7 +721,7 @@ function eurosAPesetas(R, op) {
   const E = nv.facil ? pick(R, [6, 12, 30, 60]) : nv.dificil ? pick(R, [42, 54, 66, 78]) : pick(R, importes);
   const v = E * PTA;
   const f = (x) => `Unas ${pta(redondo(x))}`;
-  const m = paso(R, '', v, [v / 10, v * 10, v / 2], f);
+  const m = opciones(R, v, [v / 10, v * 10, v / 2, v * 2], f);
   return {
     lead: `${cosa} cuesta <b class="mono">${eur(E)}</b>. Tu abuela pregunta: «¿Y eso cuántas pesetas son?».`,
     q: '¿Qué le dices?',
@@ -755,7 +756,7 @@ function pesetasCompara(R, op) {
   });
   const { cosa, P, E, v } = t;
   const f = (x) => (x === 1 ? 'Lo mismo que entonces' : `Unas ${fN(Math.round(x * 2) / 2)} veces más`);
-  const m = paso(R, '', v, [1, v * 2, v + 2], f);
+  const m = opciones(R, v, [1, v * 2, v + 2, ...[v - 1, v / 1.5].filter((x) => x >= 1.5)], f, []);
   return {
     lead: `Pongamos que en 2001 ${cosa} costaba <b>${pta(P)}</b>, y hoy cuesta <b class="mono">${eur(E)}</b>.`,
     q: '¿Cuántas veces más caro es ahora?',

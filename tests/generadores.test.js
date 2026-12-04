@@ -377,7 +377,7 @@ for (let dificultad = 1; dificultad <= 7; dificultad++) {
         if (d.variante === 'viaje' && facil) ok(d.X % 5 === 0 && d.Y % 5 === 0, 'viaje fácil: importes no redondos', d);
         if (d.variante === 'viaje' && dificil) ok(!Number.isInteger(d.X) || !Number.isInteger(d.Y), 'viaje difícil: sin céntimos', d);
         if ((d.variante === 'tren' || d.variante === 'tren-desl') && facil) ok(d.M === 45 && d.H <= 2, 'tren fácil: duración rara', d);
-        if (d.variante === 'metro' && facil) ok(d.A % 5 === 0 && d.n % 10 === 0, 'metro fácil: números raros', d);
+        if (d.variante === 'metro' && facil) ok(d.A % 5 === 0 && (d.n % 10 === 0 || d.n <= 5), 'metro fácil: números raros', d);
         if ((d.variante === 'plazos' || d.variante === 'plazos-desl') && facil) ok(d.C % 50 === 0 && d.n <= 6, 'plazos fácil: números raros', d);
         if ((d.variante === 'plazos' || d.variante === 'plazos-desl') && dificil) ok(d.n >= 12, 'plazos difícil: pocos plazos', d);
         if (d.variante === 'subebaja' && facil) ok(d.X % 10 === 0 && [20, 50].includes(d.a), 'subebaja fácil: números raros', d);
@@ -411,6 +411,40 @@ for (let dificultad = 1; dificultad <= 7; dificultad++) {
   const minimo = { bien: dificultad >= 6 ? 0.13 : 0.27, mas: 0.27, menos: 0.27 };
   for (const k of ORDEN_FRANJAS.ticket) ok(c[k] / N >= minimo[k], `ticket (dificultad ${dificultad}): «${k}» sale poco`, c);
 }
+/* ---------- Que no se pueda acertar sin hacer la cuenta ---------- */
+
+// En las preguntas con números, la buena no es siempre la menor, la del medio o la mayor.
+// (En «El más barato» y en el yogur las opciones son nombres: el valor no se ve.)
+// Los deslizadores ponen la respuesta a los dos lados, y en el metro gana cada opción a menudo.
+const OPCIONES_CON_NOMBRE = new Set(['barato', 'yogur', 'metro']);
+const reparto = {};
+for (const [id, , gen] of [...TYPES, ['pesetas', '', gPesetas]]) {
+  const formatos = CON_DESLIZADOR.includes(id) ? ['opciones', 'deslizador'] : ['opciones'];
+  for (const formato of formatos) {
+    for (let k = 0; k < 2100; k++) {
+      const r = gen(rngDe(`trampas-${id}-${formato}-${k}`), { formato, dificultad: 1 + (k % 7) });
+      const v = r.datos.variante;
+      const e = (reparto[v] ??= { n: 0, min: 0, medio: 0, max: 0, izq: 0, metro: {} });
+      e.n++;
+      if (r.deslizador) {
+        const d = r.deslizador;
+        if (d.valor < (d.min + d.max) / 2) e.izq++;
+      } else if (v === 'metro') e.metro[r.valores[r.ok]] = (e.metro[r.valores[r.ok]] || 0) + 1;
+      else if (!ORDEN_FRANJAS[v] && !OPCIONES_CON_NOMBRE.has(v) && r.valores.every((x) => typeof x === 'number')) {
+        const s = [...r.valores].sort((a, b) => a - b);
+        const x = r.valores[r.ok];
+        e[x === s[0] ? 'min' : x === s[s.length - 1] ? 'max' : 'medio']++;
+      }
+    }
+  }
+}
+for (const [v, e] of Object.entries(reparto)) {
+  const con = e.min + e.medio + e.max;
+  if (con) for (const k of ['min', 'medio', 'max']) ok(e[k] / con <= 0.6, `${v}: la buena es casi siempre la ${{ min: 'menor', medio: 'del medio', max: 'mayor' }[k]}`, e);
+  if (v.endsWith('-desl') || v === 'cubero-suma') ok(e.izq / e.n >= 0.35 && e.izq / e.n <= 0.65, `${v}: la respuesta del deslizador cae casi siempre del mismo lado`, e);
+  if (v === 'metro') for (const c of ['sencillo', 'bono', 'abono']) ok((e.metro[c] || 0) / e.n >= 0.25, `metro: «${c}» conviene pocas veces`, e.metro);
+}
+
 ok(LEMA_DIA[0] === 'Domingo: con trampa' && LEMA_DIA.length === 7, 'lema del domingo');
 
 /* ---------- Cuaderno de trucos ---------- */
