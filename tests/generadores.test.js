@@ -5,7 +5,7 @@
 
 import { TYPES, crearRondas, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
 import { TRUCOS, trucoDe } from '../js/trucos.js';
-import { gPesetas } from '../js/mas-situaciones.js';
+import { gPesetas, gTicket } from '../js/mas-situaciones.js';
 import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana } from '../js/azar.js';
 
 const POR_TIPO = Number(process.argv[2]) || 5000;
@@ -177,8 +177,15 @@ const REGLAS = {
       ok(Math.abs(err) >= 0.5 - 1e-9, 'ticket: error demasiado pequeño', { ...d, err });
       ok(casi(d.X, Math.abs(err)), 'ticket: la cantidad de las opciones no es el error', { ...d, err });
     }
-    if (d.error === 'doble') ok(new Set(d.lineas.map((l) => l.n)).size === d.lineas.length - 1, 'ticket: no hay exactamente una línea repetida', d);
-    if (d.error !== 'doble') ok(new Set(d.lineas.map((l) => l.n)).size === d.lineas.length, 'ticket: línea repetida sin querer', d);
+    const repetida = d.error === 'doble' || d.error === 'promodoble';
+    if (repetida) ok(new Set(d.lineas.map((l) => l.n)).size === d.lineas.length - 1, 'ticket: no hay exactamente una línea repetida', d);
+    if (d.error === 'promodoble') {
+      const n = d.lineas.find((l, k) => d.lineas.findIndex((m) => m.n === l.n) !== k);
+      ok(n && n.tipo === 'promo' && err < 0, 'ticket: la oferta repetida no cobra de menos', d);
+      const ks = d.lineas.map((l, k) => (l.n === n.n ? k : -1)).filter((k) => k >= 0);
+      ok(ks[1] - ks[0] >= 2, 'ticket: la oferta repetida va pegada a la original', d);
+    }
+    if (!repetida) ok(new Set(d.lineas.map((l) => l.n)).size === d.lineas.length, 'ticket: línea repetida sin querer', d);
     const suma = d.lineas.reduce((s, l) => s + l.imp, 0);
     ok(d.error === 'total' || casi(suma, d.total), 'ticket: el total no es la suma de las líneas', d);
   },
@@ -336,7 +343,7 @@ for (const [v, cuenta] of Object.entries(franjasVistas)) {
   const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
   for (const k of ORDEN_FRANJAS[v]) {
     const p = (cuenta[k] || 0) / total;
-    ok(p >= 0.1 && p <= 0.55, `${v}: la franja «${k}» sale un ${Math.round(p * 100)} % de las veces`, cuenta);
+    ok(p >= 0.15 && p <= 0.55, `${v}: la franja «${k}» sale un ${Math.round(p * 100)} % de las veces`, cuenta);
   }
 }
 
@@ -393,9 +400,17 @@ for (let dificultad = 1; dificultad <= 7; dificultad++) {
     }
   }
 }
-ok([...errores.facil].every((e) => ['bien', 'doble', '3x2'].includes(e)), 'ticket fácil: con errores difíciles', [...errores.facil]);
+ok([...errores.facil].every((e) => ['bien', 'doble', '3x2', 'promodoble'].includes(e)), 'ticket fácil: con errores difíciles', [...errores.facil]);
 ok((errores.dificil.bien || 0) < (errores.dificil.descuento || 0) + (errores.dificil.total || 0), 'ticket difícil: no tiene más trampas', errores.dificil);
 ok(dificultadDelDia(numeroDeDia(new Date(2026, 11, 7))) === 1 && dificultadDelDia(numeroDeDia(new Date(2026, 11, 6))) === 7 && dificultadDelDia(numeroDeDia(new Date(2026, 11, 12))) === 6, 'dificultad: lunes 1, sábado 6, domingo 7');
+// El ticket: las tres respuestas salen a menudo cualquier día; «de menos» también los fáciles.
+for (let dificultad = 1; dificultad <= 7; dificultad++) {
+  const c = { bien: 0, mas: 0, menos: 0 };
+  const N = 1500;
+  for (let k = 0; k < N; k++) c[ORDEN_FRANJAS.ticket[gTicket(rngDe(`reparto-${dificultad}-${k}`), { dificultad }).ok]]++;
+  const minimo = { bien: dificultad >= 6 ? 0.13 : 0.27, mas: 0.27, menos: 0.27 };
+  for (const k of ORDEN_FRANJAS.ticket) ok(c[k] / N >= minimo[k], `ticket (dificultad ${dificultad}): «${k}» sale poco`, c);
+}
 ok(LEMA_DIA[0] === 'Domingo: con trampa' && LEMA_DIA.length === 7, 'lema del domingo');
 
 /* ---------- Cuaderno de trucos ---------- */

@@ -43,15 +43,24 @@ export const franjaTicket = (err) => (Math.abs(err) < 0.005 ? 'bien' : err > 0 ?
 
 export function gTicket(R, op = {}) {
   const { d, facil, dificil } = nivel(op);
-  // Fácil: errores a la vista (repetido o 3x2) y sin descuentos. Difícil: más trampas y menos tickets bien.
-  const error = pick(R, facil ? ['bien', 'bien', 'doble', '3x2'] : dificil ? ['bien', 'doble', '3x2', 'descuento', 'descuento', 'total', 'total'] : ['bien', 'bien', 'doble', '3x2', 'descuento', 'total']);
+  // Primero, la respuesta: las tres por igual (los domingos, menos tickets bien).
+  // Luego, un error que lleve a ella. Fácil: errores a la vista (una línea repetida, una oferta
+  // que falta o que sale dos veces) y sin descuentos. Difícil: más descuentos mal y totales que no cuadran.
+  const banda = pick(R, dificil ? ['bien', 'mas', 'mas', 'menos', 'menos'] : ['bien', 'mas', 'menos']);
+  const error =
+    banda === 'bien'
+      ? 'bien'
+      : banda === 'mas'
+        ? pick(R, facil ? ['doble', '3x2'] : dificil ? ['doble', '3x2', 'descuento', 'total', 'total'] : ['doble', '3x2', 'descuento', 'total'])
+        : pick(R, facil ? ['promodoble'] : dificil ? ['promodoble', 'descuento', 'descuento', 'total', 'total'] : ['promodoble', 'descuento', 'total']);
+  const signo = banda === 'menos' ? -1 : 1;
   const t = hastaQue(() => {
     const prods = shuf(R, PRODUCTOS)
       .slice(0, ri(R, 5, 7))
       .map(([n, a, b]) => ({ n, u: precio(R, a, b), q: 1 }));
     const baratos = prods.filter((p) => p.u < 3);
     const caros = prods.filter((p) => p.u >= 4);
-    const con3x2 = error === '3x2' || (baratos.length && R() < 0.4);
+    const con3x2 = error === '3x2' || error === 'promodoble' || (baratos.length && R() < 0.4);
     const conDto = error === 'descuento' || (!facil && caros.length && R() < (dificil ? 0.7 : 0.4));
     if ((con3x2 && !baratos.length) || (conDto && !caros.length)) return null;
     const p3 = con3x2 ? pick(R, baratos) : null;
@@ -72,7 +81,8 @@ export function gTicket(R, op = {}) {
       if (p.dto) {
         const bueno = r2((p.u * p.dto) / 100);
         let impreso = bueno;
-        if (error === 'descuento') impreso = r2((p.u * (p.dto + pick(R, [-10, 10]))) / 100);
+        // Un descuento de más te cobra de menos, y al revés.
+        if (error === 'descuento') impreso = r2((p.u * (p.dto + 10 * -signo)) / 100);
         lineas.push({ n: `Dto. ${p.dto}${NBSP}% ${p.n.toLowerCase()}`, imp: -impreso, tipo: 'dto' });
       }
     }
@@ -85,15 +95,22 @@ export function gTicket(R, op = {}) {
       const k = desde >= lineas.length ? lineas.length : ri(R, desde, lineas.length);
       lineas.splice(k, 0, { n: d.n, imp: d.u, tipo: 'prod' });
     }
+    if (error === 'promodoble') {
+      // La oferta se descuenta dos veces; la repetida, también más abajo.
+      const promo = lineas.find((l) => l.tipo === 'promo');
+      const desde = lineas.indexOf(promo) + 2;
+      if (desde > lineas.length) return null;
+      lineas.splice(ri(R, desde, lineas.length), 0, { ...promo });
+    }
     if (lineas.length < 6 || lineas.length > (facil ? 7 : 9)) return null;
 
     const suma = r2(lineas.reduce((s, l) => s + l.imp, 0));
-    const delta = error === 'total' ? pick(R, [-1, 1]) * pick(R, [1, 1.5, 2, 2.5, 3]) : 0;
+    const delta = error === 'total' ? signo * pick(R, [1, 1.5, 2, 2.5, 3]) : 0;
     const total = r2(suma + delta);
     const debido = r2(prods.reduce((s, p) => s + p.q * p.u - (p.promo ? p.u : 0) - (p.dto ? r2((p.u * p.dto) / 100) : 0), 0));
     const err = r2(total - debido);
     const rd = lineas.reduce((s, l) => s + Math.round(l.imp * 2) / 2, 0);
-    if (error !== 'bien' && Math.abs(err) < 0.5) return null;
+    if (error !== 'bien' && (Math.abs(err) < 0.5 || franjaTicket(err) !== banda)) return null;
     if (error === 'bien' && Math.abs(rd - total) > 0.5) return null;
     // El tanteo de medio euro descubre el total que no cuadra (y en qué sentido).
     if (error === 'total' && (Math.sign(total - rd) !== Math.sign(delta) || Math.abs(total - rd) < 0.75)) return null;
@@ -105,10 +122,11 @@ export function gTicket(R, op = {}) {
   const r = franjas(TICKET(X), franjaTicket(err));
   const ticket = `<div class="ticket">${lineas.map((l) => `<div><span>${l.n}</span><span>${eur(l.imp)}</span></div>`).join('')}<div class="tot"><span>TOTAL</span><span>${eur(total)}</span></div></div>`;
 
-  const dup = error === 'doble' ? lineas.find((l, k) => lineas.findIndex((m) => m.n === l.n) !== k) : null;
+  const dup = error === 'doble' || error === 'promodoble' ? lineas.find((l, k) => lineas.findIndex((m) => m.n === l.n) !== k) : null;
   const exp = {
     bien: `Las líneas suman ${eur(suma)} y el total cuadra. ${p3 || pd ? 'Las ofertas están bien aplicadas.' : 'No hay nada repetido.'} <b>Está bien.</b>`,
     doble: dup ? `«${dup.n}» aparece dos veces y solo has cogido una: <b>${eur(err)} de más</b>.` : '',
+    promodoble: dup ? `La línea «${dup.n}» sale dos veces: te descuentan una unidad de más y pagas <b>${eur(Math.abs(err))} de menos</b>. Esta vez el error es a tu favor, pero también es un error.` : '',
     '3x2': p3 ? `Llevas 3 «${p3.n}» con 3x2, pero no aparece el descuento: te cobran una de más, <b>${eur(err)}</b>.` : '',
     descuento: pd ? `El ${pct}${NBSP}% de ${eur(pd.u)} son ${eur((pd.u * pct) / 100)}, pero el ticket descuenta otra cosa: te han cobrado <b>${eur(Math.abs(err))} de ${err > 0 ? 'más' : 'menos'}</b>.` : '',
     total: `Las líneas suman ${eur(suma)}, pero el total dice ${eur(total)}: <b>${eur(Math.abs(err))} de ${err > 0 ? 'más' : 'menos'}</b>.`,
@@ -119,6 +137,9 @@ export function gTicket(R, op = {}) {
   if (error === 'doble') {
     const nombres = [dup.n, ...shuf(R, otros).slice(0, 2)];
     paso1 = { q: '¿Hay algún producto cobrado dos veces?', ...mezclar(R, nombres, nombres, 0), exp: `«${dup.n}» sale dos veces.` };
+  } else if (error === 'promodoble') {
+    const nombres = [dup.n, ...shuf(R, lineas.filter((l) => l.n !== dup.n).map((l) => l.n)).slice(0, 2)];
+    paso1 = { q: '¿Hay alguna línea repetida?', ...mezclar(R, nombres, nombres, 0), exp: `«${dup.n}» sale dos veces: el 3x2 se descuenta dos veces.` };
   } else if (error === '3x2') {
     paso1 = paso(R, `${p3.n} a ${eur(p3.u)} con 3x2: ¿cuánto deberías pagar por las 3?`, 2 * p3.u, [3 * p3.u, p3.u], eur, `Con 3x2 pagas 2: 2 × ${eur(p3.u)} = ${eur(2 * p3.u)}.`);
   } else if (error === 'descuento') {

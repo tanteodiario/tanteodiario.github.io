@@ -40,7 +40,7 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 | 6 | ¿Llego? | Llegar al autobús o calcular a qué hora llega el tren |
 | 7 | Cuota o por uso | Gimnasio, bonos de metro y abonos |
 | 8 | ¿Merece la pena? | Desviarse a una gasolinera más barata o pagar a plazos |
-| 9 | Ticket con trampa | ¿Te han cobrado bien? Productos repetidos, ofertas sin aplicar, descuentos o totales que no cuadran (y tickets que están bien) |
+| 9 | Ticket con trampa | ¿Te han cobrado bien, de más o de menos? Productos repetidos, ofertas sin aplicar o aplicadas dos veces, descuentos o totales que no cuadran (y tickets que están bien). Las tres respuestas salen por igual |
 | 10 | La factura | Lo que cuesta usar un aparato: vatios ÷ 1.000 × horas = kWh |
 | 11 | De viaje | Cambio de moneda, Fahrenheit, millas y pulgadas a ojo |
 | 12 | Las etiquetas del súper | Por ración frente a por 100 g, raciones de verdad, qué yogur lleva menos azúcar |
