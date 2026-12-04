@@ -4,6 +4,15 @@
 import { pick, shuf, r2, fmt, eur, hm, NBSP } from './azar.js';
 
 export const ABC = 'ABC';
+
+// Dificultad: 1 (lunes) … 7 (domingo). Fácil (1–2): números redondos y una sola trampa.
+// Difícil (6–7): más trampas, más decimales y márgenes más estrechos.
+export const nivel = (op) => {
+  const d = Number(op && op.dificultad) || 4;
+  return { d, facil: d <= 2, dificil: d >= 6 };
+};
+// Elige la lista según el nivel: segun(nv, fácil, normal, difícil).
+export const segun = (nv, facil, normal, dificil = normal) => (nv.facil ? facil : nv.dificil ? dificil : normal);
 export const E = NBSP + '€';
 
 // Baraja opciones y valores a la vez y devuelve el índice correcto ya barajado.

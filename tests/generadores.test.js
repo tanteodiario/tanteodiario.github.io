@@ -155,7 +155,7 @@ const REGLAS = {
   gimnasio: (d) => ok(lejosDe(d.v * d.E - d.M, [-3, 3], 3), 'gimnasio: diferencia cerca de 3 €', d),
   metro: (d) => {
     const cs = [d.s * d.n, Math.ceil(d.n / 10) * d.b, d.A].sort((a, b) => a - b);
-    ok(cs[1] - cs[0] >= 1.5 - 1e-9, 'metro: diferencia poco clara', d);
+    ok(cs[1] - cs[0] >= (d.dificultad >= 6 ? 1 : 1.5) - 1e-9, 'metro: diferencia poco clara', d);
   },
   gasolinera: (d) => {
     const sv = d.L * d.D;
@@ -364,6 +364,27 @@ for (let dificultad = 1; dificultad <= 7; dificultad++) {
           ok(d.precios.every((x) => Math.round(x * 100) % 50 === 0), 'cubero fácil: precios no redondos', d);
         if (d.variante === 'encadenados' && dificultad <= 2) ok(d.O % 10 === 0, 'chollo fácil: precio no redondo', d);
         if (d.variante === 'propina' && dificultad <= 2) ok(d.T % 5 === 0, 'propina fácil: cuenta no redonda', d);
+        const facil = dificultad <= 2;
+        const dificil = dificultad >= 6;
+        if (d.variante === 'seis') ok(facil ? [2, 3].includes(d.b) : dificil ? [4, 8].includes(d.b) : true, 'seis: receta fuera de su nivel', d);
+        if (d.variante === 'viaje' && facil) ok(d.X % 5 === 0 && d.Y % 5 === 0, 'viaje fácil: importes no redondos', d);
+        if (d.variante === 'viaje' && dificil) ok(!Number.isInteger(d.X) || !Number.isInteger(d.Y), 'viaje difícil: sin céntimos', d);
+        if ((d.variante === 'tren' || d.variante === 'tren-desl') && facil) ok(d.M === 45 && d.H <= 2, 'tren fácil: duración rara', d);
+        if (d.variante === 'metro' && facil) ok(d.A % 5 === 0 && d.n % 10 === 0, 'metro fácil: números raros', d);
+        if ((d.variante === 'plazos' || d.variante === 'plazos-desl') && facil) ok(d.C % 50 === 0 && d.n <= 6, 'plazos fácil: números raros', d);
+        if ((d.variante === 'plazos' || d.variante === 'plazos-desl') && dificil) ok(d.n >= 12, 'plazos difícil: pocos plazos', d);
+        if (d.variante === 'subebaja' && facil) ok(d.X % 10 === 0 && [20, 50].includes(d.a), 'subebaja fácil: números raros', d);
+        if ((d.variante === 'reduflacion' || d.variante === 'masgratis') && facil) ok(Number.isInteger(d.P), 'chollo fácil: precio con céntimos', d);
+        if (d.variante === 'lavadora' && facil) ok(d.pp === 0.2 && d.pv === 0.1 && d.P === 2000, 'lavadora fácil: números raros', d);
+        if (d.variante === 'grados' && facil) ok(d.F % 10 === 0, 'grados fácil: no es una decena', d);
+        if (d.variante === 'moneda' && facil) ok(Number.isInteger(d.pr), 'moneda fácil: precio con decimales', d);
+        if (d.variante === 'racion') ok(facil ? 100 % d.rac === 0 : dificil ? 100 % d.rac !== 0 : true, 'ración fuera de su nivel', d);
+        if (d.variante === 'yogur' && facil) ok(d.az.every(Number.isInteger), 'yogur fácil: azúcar con decimales', d);
+        if (d.variante === 'pta-eur') ok(facil ? d.P % 100 === 0 : dificil ? d.P % 100 !== 0 : true, 'pesetas fuera de su nivel', d);
+        if (d.variante === 'eur-pta' && facil) ok([6, 12, 30, 60].includes(d.E), 'euros a pesetas fácil: importe raro', d);
+        if (d.variante === 'caras' && facil) falla('apuestas fácil: sale la de las caras', d);
+        if (d.variante === 'gordo' && dificil) falla('apuestas difícil: sale la del Gordo', d);
+        if (dificultad === 7) ok(d.dificultad === 7, 'la variante no recibe la dificultad', d);
         if (d.variante === 'ticket') {
           if (dificultad <= 2) errores.facil.add(d.error);
           else if (dificultad >= 6) errores.dificil[d.error] = (errores.dificil[d.error] || 0) + 1;

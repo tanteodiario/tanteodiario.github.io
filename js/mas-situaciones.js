@@ -4,12 +4,7 @@
 // Devuelven lo mismo que los de generadores.js (ver la cabecera de ese archivo).
 
 import { ri, pick, shuf, r2, fmt, eur, fN, miles, NBSP } from './azar.js';
-import { ABC, mezclar, hastaQue, franjas, paso, pasoFinal } from './comun.js';
-
-const nivel = (op) => {
-  const d = Number(op && op.dificultad) || 4;
-  return { d, facil: d <= 2, dificil: d >= 6 };
-};
+import { ABC, mezclar, hastaQue, franjas, paso, pasoFinal, nivel, segun } from './comun.js';
 
 const W = NBSP + 'W';
 const G_ = NBSP + 'g';
@@ -197,7 +192,7 @@ function facturaAparato(R, op) {
       paso(R, `Primero, los kWh: ${miles(P)}${W} durante ${tiempo(t)}. ¿Cuántos son?`, k, [P * t, k * 10, P / 1000], kWh, `${miles(P)} ÷ 1.000 × ${fN(t)} = ${kWh(k)}.`),
       pasoFinal(`Son ${kWh(k)} a ${fKwh(p)}. ¿Cuánto cuestan?`, m, `${fN(k)} × ${fmt(p)} = ${eur(c)}.`),
     ],
-    datos: { variante: 'aparato', P, t, p },
+    datos: { variante: 'aparato', dificultad: nivel(op).d, P, t, p },
   };
 }
 
@@ -223,7 +218,7 @@ function facturaEstufa(R, op) {
       paso(R, `¿Cuántos kWh gasta en una tarde?`, (P / 1000) * h, [P * h, (P / 1000) * h * 10, P / 1000], kWh, `${fN(P / 1000)}${NBSP}kW × ${h}${NBSP}h = ${kWh((P / 1000) * h)}.`),
       pasoFinal(`Al mes son ${kWh(k)} a ${fKwh(p)}. ¿Cuánto es?`, m, `${fN(k)} × ${fmt(p)} = ${eur(c)}.`),
     ],
-    datos: { variante: 'estufa', P, h, d, p },
+    datos: { variante: 'estufa', dificultad: nivel(op).d, P, h, d, p },
   };
 }
 
@@ -252,16 +247,17 @@ function facturaEspera(R, op) {
       paso(R, `Un año son 8.760 horas. ¿Cuántos kWh gasta a ${fN(P)}${W}?`, k, [P * 8760, k * 10, (P * 365) / 1000], kWh, `${fN(P)} × 8.760 ÷ 1.000 = ${kWh(k)}.`),
       pasoFinal(`Son ${kWh(k)} a ${fKwh(p)}. ¿Cuánto es?`, m, `${fN(k)} × ${fmt(p)} = ${eur(c)}.`),
     ],
-    datos: { variante: 'espera', P, p },
+    datos: { variante: 'espera', dificultad: nivel(op).d, P, p },
   };
 }
 
-function facturaLavadora(R) {
-  const P = pick(R, [2000, 2200]);
-  const t = pick(R, [0.5, 0.75, 1]);
+function facturaLavadora(R, op) {
+  const nv = nivel(op);
+  const P = nv.facil ? 2000 : pick(R, [2000, 2200]);
+  const t = pick(R, segun(nv, [0.5, 1], [0.5, 0.75, 1], [0.75]));
   const n = ri(R, 3, 5);
-  const pp = ri(R, 20, 25) / 100;
-  const pv = ri(R, 8, 12) / 100;
+  const pp = nv.facil ? 0.2 : ri(R, 20, 25) / 100;
+  const pv = nv.facil ? 0.1 : ri(R, 8, 12) / 100;
   const k = (P / 1000) * t * n * 4;
   const c = k * (pp - pv);
   const m = paso(R, '', c, [c / 4, c * 10, k * pp], eur);
@@ -279,7 +275,7 @@ function facturaLavadora(R) {
       paso(R, `¿Cuántos kWh gastan las ${n * 4} lavadoras del mes?`, k, [(P / 1000) * t * n, k * 10, P * t * n * 4], kWh, `${kWh((P / 1000) * t)} por lavado × ${n * 4} = ${kWh(k)}.`),
       pasoFinal(`Son ${kWh(k)} y cada uno sale ${fKwh(pp - pv)} más barato en hora valle. ¿Cuánto ahorras?`, m, `${fN(k)} × ${fmt(pp - pv)} = ${eur(c)}.`),
     ],
-    datos: { variante: 'lavadora', P, t, n, pp, pv },
+    datos: { variante: 'lavadora', dificultad: nv.d, P, t, n, pp, pv },
   };
 }
 
@@ -299,11 +295,13 @@ const MONEDAS = [
   { n: 'yenes', s: '¥', tasas: [155, 160, 165], sitio: 'Tokio', cosas: [['un cuenco de ramen', [1000, 1200, 1500]], ['un café', [500, 600]]] },
 ];
 
-function viajeMoneda(R) {
-  const mo = pick(R, MONEDAS);
+function viajeMoneda(R, op) {
+  const nv = nivel(op);
+  // Fácil: libras y dólares, con precios enteros. Difícil: coronas, yenes y francos.
+  const mo = pick(R, MONEDAS.filter((x) => segun(nv, ['£', '$'], ['£', '$', 'CHF', 'kr', '¥'], ['CHF', 'kr', '¥']).includes(x.s)));
   const tasa = pick(R, mo.tasas);
   const [cosa, precios] = pick(R, mo.cosas);
-  const pr = pick(R, precios);
+  const pr = pick(R, nv.facil ? precios.filter(Number.isInteger) : precios);
   const v = pr / tasa;
   const local = (x) => `${miles(x, Number.isInteger(x) ? 0 : 2)}${NBSP}${mo.s}`;
   const m = paso(R, '', v, [pr * tasa, pr, v * 1.6, v * 0.6], eur);
@@ -324,12 +322,14 @@ function viajeMoneda(R) {
       paso(R, `Si 1${NBSP}€ = ${fN(tasa)}${NBSP}${mo.s}, ¿cuánto vale 1${NBSP}${mo.s} en euros?`, 1 / tasa, [tasa, 1 / tasa + 0.4, 1], (x) => (x < 0.1 ? fmt(x, 4).replace(/0+$/, '') + NBSP + '€' : eur(x)), `1 ÷ ${fN(tasa)} = ${fmt(1 / tasa, 1 / tasa < 0.1 ? 4 : 2)}${NBSP}€.`),
       pasoFinal(`Entonces, ¿cuántos euros son ${local(pr)}?`, m, `${local(pr)} ÷ ${fN(tasa)} = ${eur(v)}.`),
     ],
-    datos: { variante: 'moneda', tasa, pr },
+    datos: { variante: 'moneda', dificultad: nv.d, tasa, pr },
   };
 }
 
-function viajeGrados(R) {
-  const F = ri(R, 8, 19) * 5;
+function viajeGrados(R, op) {
+  const nv = nivel(op);
+  // Fácil: decenas. Difícil: cualquier grado entre 41 y 95.
+  const F = nv.facil ? ri(R, 5, 9) * 10 : nv.dificil ? ri(R, 41, 95) : ri(R, 8, 19) * 5;
   const C = ((F - 32) * 5) / 9;
   const gr = (x) => `unos ${Math.round(x)}${NBSP}°C`;
   const m = paso(R, '', C, [F - 32, F, C + 12, C - 10].filter((x) => Math.abs(x - C) >= 6), gr);
@@ -347,12 +347,13 @@ function viajeGrados(R) {
       paso(R, `Resta 30 a ${F}: ¿cuánto da?`, F - 30, [F + 30, F - 3], (x) => fN(x), `${F} − 30 = ${F - 30}.`),
       pasoFinal(`Y la mitad de ${F - 30}, ¿qué temperatura es?`, m, `${F - 30} ÷ 2 = ${fN((F - 30) / 2)}: ${gr(C)}.`),
     ],
-    datos: { variante: 'grados', F },
+    datos: { variante: 'grados', dificultad: nv.d, F },
   };
 }
 
-function viajeMillas(R) {
-  const mi = pick(R, [20, 30, 40, 50, 60, 70, 80, 100, 120]);
+function viajeMillas(R, op) {
+  const nv = nivel(op);
+  const mi = pick(R, segun(nv, [20, 40, 60, 80, 100], [20, 30, 40, 50, 60, 70, 80, 100, 120], [35, 45, 65, 75, 85, 110, 130]));
   const km = mi * 1.609344;
   const f = (x) => `unos ${Math.round(x)}${NBSP}km`;
   const m = paso(R, '', km, [mi, mi / 1.6, mi * 3], f);
@@ -370,12 +371,13 @@ function viajeMillas(R) {
       paso(R, `¿Cuánto es la mitad de ${mi}?`, mi / 2, [mi * 2, mi / 4], (x) => fN(x), `${mi} ÷ 2 = ${fN(mi / 2)}.`),
       pasoFinal(`${mi} + ${fN(mi / 2)} y un poquito más: ¿cuántos km son?`, m, `${mi} + ${fN(mi / 2)} = ${fN(mi * 1.5)}, y un poco más: ${f(km)}.`),
     ],
-    datos: { variante: 'millas', mi },
+    datos: { variante: 'millas', dificultad: nv.d, mi },
   };
 }
 
-function viajePulgadas(R) {
-  const pu = pick(R, [32, 40, 43, 50, 55, 65, 75]);
+function viajePulgadas(R, op) {
+  const nv = nivel(op);
+  const pu = pick(R, segun(nv, [40, 50, 60], [32, 40, 43, 50, 55, 65, 75], [43, 55, 65, 75, 85]));
   const cm = pu * 2.54;
   const f = (x) => `unos ${Math.round(x)}${NBSP}cm`;
   const m = paso(R, '', cm, [pu, pu * 2, pu * 4], f);
@@ -393,27 +395,31 @@ function viajePulgadas(R) {
       paso(R, `¿Cuánto es el doble de ${pu}?`, pu * 2, [pu * 3, pu + 2], (x) => fN(x), `${pu} × 2 = ${pu * 2}.`),
       pasoFinal(`Súmale la mitad de ${pu} (${fN(pu / 2)}): ¿cuánto mide?`, m, `${pu * 2} + ${fN(pu / 2)} = ${fN(pu * 2.5)}: ${f(cm)}.`),
     ],
-    datos: { variante: 'pulgadas', pu },
+    datos: { variante: 'pulgadas', dificultad: nv.d, pu },
   };
 }
 
-export function gViajar(R) {
-  return pick(R, [viajeMoneda, viajeMoneda, viajeGrados, viajeMillas, viajePulgadas])(R);
+export function gViajar(R, op = {}) {
+  return pick(R, [viajeMoneda, viajeMoneda, viajeGrados, viajeMillas, viajePulgadas])(R, op);
 }
 
 /* ======================================================================
    12 · Las etiquetas del súper
    ====================================================================== */
 
-function etiquetaRacion(R) {
-  const [prod, nut, per100s, raciones] = pick(R, [
+function etiquetaRacion(R, op) {
+  const nv = nivel(op);
+  // Fácil: raciones que caben justas en 100 g (20, 25, 50). Difícil: 30 o 40 g.
+  const vale = (rac) => segun(nv, 100 % rac === 0, true, 100 % rac !== 0);
+  const productos = [
     ['unas galletas', 'azúcar', [18, 20, 24, 30], [20, 25, 30, 40]],
     ['unos cereales', 'azúcar', [12, 15, 20, 25], [30, 40]],
     ['un paquete de jamón cocido', 'sal', [1.5, 2, 2.5], [20, 40, 50]],
     ['una lata de aceitunas', 'sal', [2.5, 3, 4], [20, 25, 50]],
-  ]);
+  ].filter((x) => x[3].some(vale));
+  const [prod, nut, per100s, raciones] = pick(R, productos);
   const p100 = pick(R, per100s);
-  const rac = pick(R, raciones);
+  const rac = pick(R, raciones.filter(vale));
   const a = (p100 * rac) / 100;
   const g = (x) => fN(Math.round(x * 10) / 10) + G_;
   const m = paso(R, '', p100, [a, p100 * 2, a * 2], g);
@@ -431,11 +437,12 @@ function etiquetaRacion(R) {
       paso(R, `¿Cuántas raciones de ${rac}${G_} caben en 100${G_}?`, 100 / rac, [rac / 10, 100 / rac + 2], (x) => fN(Math.round(x * 100) / 100), `100 ÷ ${rac} = ${fN(Math.round((100 / rac) * 100) / 100)}.`),
       pasoFinal(`Entonces, ¿cuánto ${nut} hay en 100${G_}?`, m, `${g(a)} × ${fN(Math.round((100 / rac) * 100) / 100)} = ${g(p100)}.`),
     ],
-    datos: { variante: 'racion', a, rac },
+    datos: { variante: 'racion', dificultad: nv.d, a, rac },
   };
 }
 
-function etiquetaRaciones(R) {
+function etiquetaRaciones(R, op) {
+  const nv = nivel(op);
   const [prod, racs, tuyas] = pick(R, [
     ['de cereales', [30, 40], [50, 60, 75, 80]],
     ['de pasta', [80], [100, 120, 125]],
@@ -443,8 +450,9 @@ function etiquetaRaciones(R) {
   ]);
   const { rac, s, k, P, etiq } = hastaQue(() => {
     const rac = pick(R, racs);
-    const s = pick(R, tuyas);
-    const k = ri(R, 4, 10);
+    // Fácil: te sirves múltiplos de 50 g y llega para pocas veces. Difícil: cantidades más raras.
+    const s = pick(R, nv.facil && tuyas.some((x) => x % 50 === 0) ? tuyas.filter((x) => x % 50 === 0) : nv.dificil && tuyas.some((x) => x % 50) ? tuyas.filter((x) => x % 50) : tuyas);
+    const k = nv.facil ? ri(R, 4, 6) : ri(R, 4, 10);
     const P = k * s;
     return Number.isInteger(P / rac) ? { rac, s, k, P, etiq: P / rac } : null;
   });
@@ -463,19 +471,21 @@ function etiquetaRaciones(R) {
       paso(R, `¿Cuántas raciones de la etiqueta (${rac}${G_}) te sirves cada vez?`, s / rac, [rac / s, s / rac + 1], (x) => fN(Math.round(x * 100) / 100), `${s} ÷ ${rac} = ${fN(Math.round((s / rac) * 100) / 100)}.`),
       pasoFinal(`Entonces, ¿para cuántas veces te llega el paquete?`, m, `${etiq} ÷ ${fN(Math.round((s / rac) * 100) / 100)} = ${k}.`),
     ],
-    datos: { variante: 'raciones', P, s },
+    datos: { variante: 'raciones', dificultad: nv.d, P, s },
   };
 }
 
-function etiquetaYogur(R) {
+function etiquetaYogur(R, op) {
+  const nv = nivel(op);
   const t = hastaQue(() => {
-    const tam = shuf(R, [100, 115, 120, 125, 150]).slice(0, 3);
-    const az = tam.map(() => ri(R, 8, 20) / 2);
+    const tam = shuf(R, nv.facil ? [100, 125, 150, 200] : [100, 115, 120, 125, 150]).slice(0, 3);
+    const az = tam.map(() => (nv.facil ? ri(R, 4, 10) : ri(R, 8, 20) / 2));
     const p100 = tam.map((x, j) => (az[j] * 100) / x);
     const so = p100.slice().sort((a, b) => a - b);
     // El que menos tiene por ración no puede ser el que menos tiene por 100 g: si no, no hay trampa.
     const menosRacion = az.indexOf(Math.min(...az));
-    return so[1] / so[0] >= 1.12 && p100.indexOf(so[0]) !== menosRacion && new Set(az).size === 3 ? { tam, az, p100 } : null;
+    // Fácil: un ganador muy claro. Difícil: diferencias más pequeñas.
+    return so[1] / so[0] >= segun(nv, 1.2, 1.12, 1.07) && p100.indexOf(so[0]) !== menosRacion && new Set(az).size === 3 ? { tam, az, p100 } : null;
   });
   const { tam, az, p100 } = t;
   const best = p100.indexOf(Math.min(...p100));
@@ -502,12 +512,12 @@ function etiquetaYogur(R) {
         exp: `El ${ABC[best]}, con ${g(p100[best])} cada 100${G_}.`,
       },
     ],
-    datos: { variante: 'yogur', tam, az },
+    datos: { variante: 'yogur', dificultad: nv.d, tam, az },
   };
 }
 
-export function gEtiquetas(R) {
-  return pick(R, [etiquetaRacion, etiquetaRaciones, etiquetaYogur])(R);
+export function gEtiquetas(R, op = {}) {
+  return pick(R, [etiquetaRacion, etiquetaRaciones, etiquetaYogur])(R, op);
 }
 
 /* ======================================================================
@@ -525,7 +535,7 @@ export const NAVIDAD = 100000;
 const TRUCO_JUEGO = 'En los juegos de azar, el que gana a la larga es quien organiza. Mira la probabilidad, no el bote: si es «1 entre millones», cuenta con no ver ese dinero nunca.';
 const veces = (x) => `${miles(x)} ${x === 1 ? 'vez' : 'veces'}`;
 
-function juegoSemanas(R) {
+function juegoSemanas(R, op) {
   const v = PRIMITIVA / 52;
   const f = (x) => `Unos ${miles(redondo(x))} años`;
   const m = paso(R, '', v, [v / 100, v / 10000], f);
@@ -543,11 +553,11 @@ function juegoSemanas(R) {
       paso(R, '¿Cuántas semanas tiene un año?', 52, [12, 365], (x) => String(x), 'Un año tiene 52 semanas.'),
       pasoFinal(`${miles(PRIMITIVA)} ÷ 52, más o menos: ¿cuánto tiempo es?`, m, `Unos ${miles(redondo(v))} años.`),
     ],
-    datos: { variante: 'semanas' },
+    datos: { variante: 'semanas', dificultad: nivel(op).d },
   };
 }
 
-function juegoCaras(R) {
+function juegoCaras(R, op) {
   const v = Math.round(Math.log2(PRIMITIVA));
   const f = (x) => `${x} caras seguidas`;
   const m = paso(R, '', v, [6, 10, 60], f);
@@ -565,11 +575,11 @@ function juegoCaras(R) {
       paso(R, '10 caras seguidas es 1 entre 1.024. Cada cara más lo hace el doble de difícil. ¿Y 20 caras?', 1048576, [2048, 10240], (x) => `1 entre ${miles(x)}`, '1.024 × 1.024 = 1.048.576: más de un millón.'),
       pasoFinal(`Con 20 caras ya es 1 entre un millón, y hay que llegar a casi 14 millones (×2, ×2, ×2…). ¿Cuántas caras son?`, m, `21 → 2 millones, 22 → 4, 23 → 8, 24 → casi 17 millones.`),
     ],
-    datos: { variante: 'caras' },
+    datos: { variante: 'caras', dificultad: nivel(op).d },
   };
 }
 
-function juegoGordo(R) {
+function juegoGordo(R, op) {
   const f = (x) => `Unos ${miles(x)} años`;
   const m = paso(R, '', NAVIDAD, [1000, 100], f);
   return {
@@ -586,11 +596,11 @@ function juegoGordo(R) {
       paso(R, '¿Cuántos números distintos entran en el sorteo?', NAVIDAD, [1000, 10000000], (x) => miles(x), 'Del 00000 al 99999: 100.000 números.'),
       pasoFinal('Si cada año juegas uno, ¿cuánto tardarías de media?', m, `${miles(NAVIDAD)} años.`),
     ],
-    datos: { variante: 'gordo' },
+    datos: { variante: 'gordo', dificultad: nivel(op).d },
   };
 }
 
-function juegoEuromillones(R) {
+function juegoEuromillones(R, op) {
   const v = EUROMILLONES / PRIMITIVA;
   const m = paso(R, '', v, [2, 100, 1000], veces);
   return {
@@ -607,13 +617,14 @@ function juegoEuromillones(R) {
       paso(R, `¿Cuánto es ${miles(PRIMITIVA)} × 10?`, PRIMITIVA * 10, [PRIMITIVA * 2, PRIMITIVA * 100], (x) => miles(x), `Se añade un cero: ${miles(PRIMITIVA * 10)}.`),
       pasoFinal('Entonces, ¿cuántas veces más difícil es?', m, '10 veces.'),
     ],
-    datos: { variante: 'euromillones' },
+    datos: { variante: 'euromillones', dificultad: nivel(op).d },
   };
 }
 
-function juegoGasto(R) {
-  const w = pick(R, [2, 3, 5, 10]);
-  const Y = pick(R, [10, 20, 30, 40]);
+function juegoGasto(R, op) {
+  const nv = nivel(op);
+  const w = pick(R, segun(nv, [2, 5, 10], [2, 3, 5, 10], [3, 4, 7]));
+  const Y = pick(R, segun(nv, [10, 20], [10, 20, 30, 40], [15, 25, 35]));
   const v = w * 52 * Y;
   const f = (x) => `${miles(x)}${NBSP}€`;
   const m = paso(R, '', v, [v / 10, v * 10, w * 12 * Y], f);
@@ -632,12 +643,14 @@ function juegoGasto(R) {
       paso(R, `¿Cuánto gastas en un año (52 semanas)?`, w * 52, [w * 12, w * 365], f, `${w} × 52 = ${f(w * 52)}.`),
       pasoFinal(`${f(w * 52)} al año durante ${Y} años: ¿cuánto es?`, m, `${f(w * 52)} × ${Y} = ${f(v)}.`),
     ],
-    datos: { variante: 'gasto', w, Y },
+    datos: { variante: 'gasto', dificultad: nv.d, w, Y },
   };
 }
 
-export function gApuestas(R) {
-  return pick(R, [juegoSemanas, juegoCaras, juegoGordo, juegoEuromillones, juegoGasto])(R);
+// Fácil: sin la de las caras (la más abstracta). Difícil: sin la del Gordo (la más directa).
+export function gApuestas(R, op = {}) {
+  const nv = nivel(op);
+  return pick(R, segun(nv, [juegoSemanas, juegoGordo, juegoEuromillones, juegoGasto], [juegoSemanas, juegoCaras, juegoGordo, juegoEuromillones, juegoGasto], [juegoSemanas, juegoCaras, juegoEuromillones, juegoGasto]))(R, op);
 }
 
 /* ======================================================================
@@ -649,14 +662,19 @@ const pta = (x) => `${miles(x)} pesetas`;
 const TRUCO_PTA = 'Para ir a ojo, 1 € son unas 166 pesetas; 6 € son casi 1.000 pesetas.';
 const PASO_PTA = (R) => paso(R, '1 € son unas 166 pesetas. ¿Cuántas pesetas son 6 €, más o menos?', 1000, [100, 10000, 600], (x) => `Unas ${pta(x)}`, `6 × 166 = 996: casi 1.000 pesetas.`);
 
-function pesetasAEuros(R) {
-  const [cosa, precios] = pick(R, [
+function pesetasAEuros(R, op) {
+  const nv = nivel(op);
+  // Fácil: cientos redondos. Difícil: precios como 125 o 175 pesetas.
+  const vale = (P) => segun(nv, P % 100 === 0, true, P % 100 !== 0);
+  const cosas = [
     ['un café', [100, 125, 150]],
     ['el periódico', [125, 150]],
     ['una barra de pan', [40, 50, 60]],
     ['una entrada de cine', [700, 800, 900]],
-  ]);
-  const P = pick(R, precios);
+    ['un bocadillo', [300, 350, 400]],
+  ].filter((x) => x[1].some(vale));
+  const [cosa, precios] = pick(R, cosas);
+  const P = pick(R, precios.filter(vale));
   const v = P / PTA;
   const m = paso(R, '', v, [P / 100, v * 6, v / 6, P / 1000], eur);
   return {
@@ -670,13 +688,15 @@ function pesetasAEuros(R) {
     stake: 2,
     motivo: 'si te lías con el cambio',
     pasos: [PASO_PTA(R), pasoFinal(`Si 1.000 pesetas son unos 6${NBSP}€, ¿cuántos euros son ${pta(P)}?`, m, `${fN(P / 1000)} × 6 = ${fN((P / 1000) * 6)}: ${eur(v)}.`)],
-    datos: { variante: 'pta-eur', P },
+    datos: { variante: 'pta-eur', dificultad: nv.d, P },
   };
 }
 
-function eurosAPesetas(R) {
+function eurosAPesetas(R, op) {
+  const nv = nivel(op);
   const [cosa, importes] = pick(R, [['Unas zapatillas', [36, 48, 60]], ['Una cena para dos', [42, 54, 66]], ['Un libro', [12, 18, 24]], ['Un abono de metro', [30, 36, 42]]]);
-  const E = pick(R, importes);
+  // Fácil: 6, 12, 30 o 60 € (1.000, 2.000, 5.000, 10.000 pesetas). Difícil: importes menos redondos.
+  const E = nv.facil ? pick(R, [6, 12, 30, 60]) : nv.dificil ? pick(R, [42, 54, 66, 78]) : pick(R, importes);
   const v = E * PTA;
   const f = (x) => `Unas ${pta(redondo(x))}`;
   const m = paso(R, '', v, [v / 10, v * 10, v / 2], f);
@@ -691,11 +711,12 @@ function eurosAPesetas(R) {
     stake: 2,
     motivo: 'si te lías con el cambio',
     pasos: [PASO_PTA(R), pasoFinal(`${E}${NBSP}€ son ${E / 6} veces 6${NBSP}€. ¿Cuántas pesetas son?`, m, `${E / 6} × 1.000 = ${pta((E / 6) * 1000)}, un poco menos.`)],
-    datos: { variante: 'eur-pta', E },
+    datos: { variante: 'eur-pta', dificultad: nv.d, E },
   };
 }
 
-function pesetasCompara(R) {
+function pesetasCompara(R, op) {
+  const nv = nivel(op);
   const t = hastaQue(() => {
     const [cosa, P, ahora] = pick(R, [
       ['un café', 125, [1.4, 1.5, 1.6, 1.8, 2]],
@@ -707,7 +728,9 @@ function pesetasCompara(R) {
     const v = E / (P / PTA);
     const media = Math.round(v * 2) / 2;
     // Que la respuesta redondeada a medias quede clara.
-    return v >= 1.6 && v <= 4.5 && Math.abs(v - media) <= 0.15 ? { cosa, P, E, v } : null;
+    // Fácil: sale un número entero de veces. Difícil: también medias (2,5 veces…).
+    const clara = nv.facil ? Math.abs(v - Math.round(v)) <= 0.15 : nv.dificil ? Math.abs(v - Math.round(v)) > 0.25 && Math.abs(v - media) <= 0.15 : Math.abs(v - media) <= 0.15;
+    return v >= 1.6 && v <= 4.5 && clara ? { cosa, P, E, v } : null;
   });
   const { cosa, P, E, v } = t;
   const f = (x) => (x === 1 ? 'Lo mismo que entonces' : `Unas ${fN(Math.round(x * 2) / 2)} veces más`);
@@ -726,7 +749,7 @@ function pesetasCompara(R) {
       paso(R, `¿Cuántos euros eran ${pta(P)}?`, P / PTA, [P / 100, (P / PTA) * 6], eur, `${pta(P)} ÷ 166,386 = ${eur(P / PTA)}.`),
       pasoFinal(`De ${eur(P / PTA)} a ${eur(E)}: ¿cuántas veces más?`, m, `${eur(E)} ÷ ${eur(P / PTA)} = ${fmt(v, 1)}.`),
     ],
-    datos: { variante: 'pta-compara', P, E },
+    datos: { variante: 'pta-compara', dificultad: nv.d, P, E },
   };
 }
 
@@ -735,6 +758,6 @@ export const VARIANTES_PESETAS = [pesetasAEuros, eurosAPesetas, pesetasCompara];
 // op.variante: 0, 1 o 2, para que una misma partida no repita variante.
 export function gPesetas(R, op = {}) {
   const g = typeof op.variante === 'number' ? VARIANTES_PESETAS[op.variante] : pick(R, VARIANTES_PESETAS);
-  return g(R);
+  return g(R, op);
 }
 

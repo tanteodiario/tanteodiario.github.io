@@ -12,7 +12,8 @@
 
 import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, NBSP } from './azar.js';
 import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
-import { ABC, E, mezclar, hastaQue, franjas, paso, pasoFinal, rangoDeslizador } from './comun.js';
+import { ABC, E, mezclar, hastaQue, franjas, paso, pasoFinal, rangoDeslizador, nivel, segun } from './comun.js';
+export { nivel } from './comun.js';
 
 export { puntuarDeslizador, textoDeslizador, rangoDeslizador } from './comun.js';
 
@@ -44,12 +45,6 @@ function etiqueta(c, s) {
   return fN(s) + NBSP + c.u;
 }
 
-// Dificultad: 1 (lunes) … 7 (domingo). Fácil: números redondos y una sola promoción.
-// Difícil: más trampas, más decimales y márgenes más estrechos.
-export const nivel = (op) => {
-  const d = Number(op && op.dificultad) || 4;
-  return { d, facil: d <= 2, dificil: d >= 6 };
-};
 
 export function gBarato(R, op = {}) {
   const { d, facil, dificil } = nivel(op);
@@ -155,13 +150,14 @@ function cholloEncadenados(R, op) {
       paso(R, `Quedan ${eur(tras1)}. ¿Cuánto es el ${b}${NBSP}% de ${eur(tras1)}?`, (tras1 * b) / 100, [(O * b) / 100, real], eur, `Un ${b}${NBSP}% de ${eur(tras1)} son ${eur((tras1 * b) / 100)}: menos que el ${b}${NBSP}% del precio original.`),
       paso(R, 'Entonces, ¿cuánto pagas al final?', real, [trap, tras1], eur, `${eur(tras1)} − ${eur((tras1 * b) / 100)} = ${eur(real)}.`),
     ],
-    datos: { variante: 'encadenados', O, a, b },
+    datos: { variante: 'encadenados', dificultad: nivel(op).d, O, a, b },
   };
 }
 
-function cholloSubeBaja(R) {
-  const X = ri(R, 4, 16) * 5;
-  const a = pick(R, [20, 25, 30, 50]);
+function cholloSubeBaja(R, op) {
+  const nv = nivel(op);
+  const X = nv.facil ? ri(R, 2, 8) * 10 : nv.dificil ? ri(R, 20, 90) - 0.01 : ri(R, 4, 16) * 5;
+  const a = pick(R, segun(nv, [20, 50], [20, 25, 30, 50], [15, 25, 30, 35]));
   const it = pick(R, ['una tostadora', 'una plancha', 'una batidora', 'una freidora de aire']);
   const up = X * (1 + a / 100);
   const now = up * (1 - a / 100);
@@ -179,13 +175,14 @@ function cholloSubeBaja(R) {
       paso(R, `La rebaja es del ${a}${NBSP}% sobre ${eur(up)}. ¿Cuánto descuentan?`, (up * a) / 100, [(X * a) / 100, (up * a) / 50], eur, `El ${a}${NBSP}% de ${eur(up)} es ${eur((up * a) / 100)}, más de lo que subió.`),
       paso(R, 'Entonces, ¿cuánto cuesta ahora?', now, [X, X + (X * a * a) / 10000], eur, `${eur(up)} − ${eur((up * a) / 100)} = ${eur(now)}.`),
     ],
-    datos: { variante: 'subebaja', X, a },
+    datos: { variante: 'subebaja', dificultad: nv.d, X, a },
   };
 }
 
-function cholloReduflacion(R) {
-  const [Gb, Ga] = pick(R, [[500, 400], [1000, 800], [250, 200], [1000, 750], [200, 150], [400, 300]]);
-  const P = p9(ri(R, 150, 450) / 100);
+function cholloReduflacion(R, op) {
+  const nv = nivel(op);
+  const [Gb, Ga] = pick(R, segun(nv, [[500, 400], [1000, 800], [1000, 750]], [[500, 400], [1000, 800], [250, 200], [1000, 750], [200, 150], [400, 300]], [[250, 200], [200, 150], [400, 300], [750, 600], [1250, 1000]]));
+  const P = nv.facil ? ri(R, 2, 4) : p9(ri(R, 150, 450) / 100);
   const it = pick(R, ['Una bolsa de patatas fritas', 'Una caja de cereales', 'Un paquete de café', 'Una tableta de chocolate']);
   const real = (Gb / Ga - 1) * 100;
   const trap = ((Gb - Ga) / Gb) * 100;
@@ -206,7 +203,7 @@ function cholloReduflacion(R) {
       paso(R, `Ahora: ${eur(P)} por ${Ga}${NBSP}g. ¿A cuánto sale el kilo?`, kN, [kA, kN * 1.2], eur, `${eur(P)} × 1000 ÷ ${Ga} = ${eur(kN)}.`),
       pasoFinal(`De ${eur(kA)} a ${eur(kN)} el kilo: ¿cuánto ha subido?`, m, `${eur(kN)} ÷ ${eur(kA)} = ${fmt(kN / kA, 3)}: sube un ${pc(real)}.`),
     ],
-    datos: { variante: 'reduflacion', Gb, Ga, P },
+    datos: { variante: 'reduflacion', dificultad: nv.d, Gb, Ga, P },
   };
 }
 
@@ -217,7 +214,8 @@ const MASGRATIS = [
 ];
 export const franjaMasGratis = (ratio) => (ratio <= 0.97 ? 'si' : ratio >= 1.03 ? 'no' : 'igual');
 
-function cholloMasGratis(R) {
+function cholloMasGratis(R, op) {
+  const nv = nivel(op);
   const prod = pick(R, [
     ['Tus galletas de siempre', 'galletas'],
     ['Tu cacao en polvo de siempre', 'cacao'],
@@ -226,8 +224,9 @@ function cholloMasGratis(R) {
   const objetivo = pick(R, ['si', 'igual', 'no']);
   const { S, P, P2, a1, a2, ratio } = hastaQue(() => {
     const S = pick(R, [400, 500, 750]);
-    const P = p9(ri(R, 180, 420) / 100);
-    const k = { si: [1.02, 1.12], igual: [1.18, 1.22], no: [1.28, 1.38] }[objetivo];
+    const P = nv.facil ? ri(R, 2, 4) : p9(ri(R, 180, 420) / 100);
+    // Los domingos, la subida se queda más cerca del 20 % del regalo.
+    const k = (nv.dificil ? { si: [1.1, 1.15], igual: [1.18, 1.22], no: [1.25, 1.3] } : { si: [1.02, 1.12], igual: [1.18, 1.22], no: [1.28, 1.38] })[objetivo];
     const P2 = p9(P * (k[0] + R() * (k[1] - k[0])));
     const a1 = (P / S) * 1000;
     const a2 = (P2 / (S * 1.2)) * 1000;
@@ -251,7 +250,7 @@ function cholloMasGratis(R) {
       paso(R, `Ahora: ${S * 1.2}${NBSP}g por ${eur(P2)}. ¿A cuánto sale el kilo?`, a2, [P2, (P2 / S) * 1000], eur, `${eur(P2)} × 1000 ÷ ${S * 1.2} = ${eur(a2)}.`),
       pasoFinal(`De ${eur(a1)} a ${eur(a2)} el kilo: ¿ha salido ganando el cliente?`, r, `La diferencia es de un ${pc(Math.abs(ratio - 1) * 100)}.`),
     ],
-    datos: { variante: 'masgratis', S, P, P2 },
+    datos: { variante: 'masgratis', dificultad: nv.d, S, P, P2 },
   };
 }
 
@@ -306,12 +305,12 @@ export function gCubero(R, op = {}) {
       // El tanteo (redondear a medio euro) tiene que dar en el clavo.
       return Math.abs(c.sumaRd - c.T) <= 0.045 * c.T ? c : null;
     });
-    const d = { ...rangoDeslizador(R, T, T, 0.5), valor: T, base: T, tipo: 'eur', etiqueta: 'Total de la cesta' };
+    const desl = { ...rangoDeslizador(R, T, T, 0.5), valor: T, base: T, tipo: 'eur', etiqueta: 'Total de la cesta' };
     return {
       lead: 'Vas a la caja sin móvil a mano. Esto es lo que llevas en la cesta:',
       extra: ticketCesta(its),
       q: '¿Cuánto suma la cesta, más o menos?',
-      deslizador: d,
+      deslizador: desl,
       exp: `Redondeando a medio euro: ${rd.map((x) => fN(x)).join(' + ')} = ${eur(sumaRd)}. La cuenta exacta da <b>${eur(T)}</b>.`,
       truco,
       stake: r2(Math.max(1, Math.round(T * 0.2 * 2) / 2)),
@@ -383,17 +382,19 @@ function escotePropina(R, op) {
     return {
       ...comun,
       deslizador: { ...rangoDeslizador(R, ok, ok, 0.5), valor: ok, base: ok, tipo: 'eur', etiqueta: 'Lo que pone cada uno' },
-      datos: { variante: 'propina-desl', T, N },
+      datos: { variante: 'propina-desl', dificultad: nivel(op).d, T, N },
     };
   }
-  return { ...comun, ...mezclar(R, [eur(ok), eur(T / N + T * 0.1), eur(T / N)], [ok, T / N + T * 0.1, T / N], 0), datos: { variante: 'propina', T, N } };
+  return { ...comun, ...mezclar(R, [eur(ok), eur(T / N + T * 0.1), eur(T / N)], [ok, T / N + T * 0.1, T / N], 0), datos: { variante: 'propina', dificultad: nivel(op).d, T, N } };
 }
 
-function escoteViaje(R) {
+function escoteViaje(R, op) {
+  const nv = nivel(op);
   const [A, L, M] = pick(R, [['Ana', 'Luis', 'Marta'], ['Paco', 'Lucía', 'Jorge'], ['Irene', 'Sergio', 'Nuria'], ['Carmen', 'Dani', 'Rocío']]);
-  const S = ri(R, 25, 60);
-  const X = ri(R, S + 5, 2 * S - 5);
-  const Y = 3 * S - X;
+  // Fácil: múltiplos de 5. Difícil: con céntimos.
+  const S = nv.facil ? ri(R, 5, 12) * 5 : nv.dificil ? ri(R, 2500, 6000) / 100 : ri(R, 25, 60);
+  const X = nv.facil ? ri(R, S / 5 + 1, (2 * S) / 5 - 1) * 5 : nv.dificil ? ri(R, Math.round(S * 100) + 500, Math.round(S * 200) - 500) / 100 : ri(R, S + 5, 2 * S - 5);
+  const Y = r2(3 * S - X);
   const m = mezclar(R, [eur(X - S), eur(S), eur(X / 2)], [X - S, S, X / 2], 0);
   return {
     lead: `Fin de semana entre tres. <b>${A}</b> pagó el hotel (<b class="mono">${eur(X)}</b>), <b>${L}</b> la gasolina (<b class="mono">${eur(Y)}</b>) y <b>${M}</b>, todavía nada.`,
@@ -408,13 +409,13 @@ function escoteViaje(R) {
       paso(R, '¿Cuánto le toca poner a cada uno?', S, [(3 * S) / 2, X / 2], eur, `${eur(3 * S)} ÷ 3 = ${eur(S)}.`),
       paso(R, `${A} puso ${eur(X)} y le tocaban ${eur(S)}. ¿Cuánto le tiene que dar ${M}?`, X - S, [S, X / 2], eur, `${eur(X)} − ${eur(S)} = ${eur(X - S)}.`),
     ],
-    datos: { variante: 'viaje', X, Y },
+    datos: { variante: 'viaje', dificultad: nv.d, X, Y },
   };
 }
 
 export function gEscote(R, op = {}) {
   if (op.formato === 'deslizador') return escotePropina(R, op);
-  return R() < 0.5 ? escotePropina(R, op) : escoteViaje(R);
+  return R() < 0.5 ? escotePropina(R, op) : escoteViaje(R, op);
 }
 
 /* ======================================================================
@@ -445,10 +446,13 @@ function cantidad(x, u, nombre, singular) {
   return `${fN(x)}${NBSP}${u}`;
 }
 
-export function gSeis(R) {
+export function gSeis(R, op = {}) {
+  const nv = nivel(op);
   const N = 6;
+  // Fácil: recetas para 2 o 3 (multiplicar). Difícil: para 4 u 8 (mitades y cuartos).
+  const recetas = RECS.filter((r) => segun(nv, [2, 3], [2, 3, 4, 8], [4, 8]).includes(r.b));
   return hastaQue(() => {
-    const r = pick(R, RECS);
+    const r = pick(R, recetas);
     const [n, a, u, sg] = pick(R, r.i);
     const ok = (a * N) / r.b;
     const per = a / r.b;
@@ -474,7 +478,7 @@ export function gSeis(R) {
         paso(R, `¿Cuánta cantidad de ${n} toca por persona?`, per, [a / 2, per * 2], q, `${q(a)} ÷ ${r.b} = ${q(per)}.`),
         paso(R, `Y para 6 personas, ¿cuánta?`, ok, ds, q, `${q(per)} × 6 = ${q(ok)}.`),
       ],
-      datos: { variante: 'seis', a, b: r.b, contable: !u },
+      datos: { variante: 'seis', dificultad: nv.d, a, b: r.b, contable: !u },
     };
   });
 }
@@ -523,19 +527,21 @@ function llegoAutobus(R, op) {
       paso(R, `Si ahora son las ${hm(now)}, ¿a qué hora llegas a la parada?`, arr, [arr - 10, arr + 10, now + w], hm, `Hasta las ${hm((hh + 1) * 60)} van ${toH} min; ${w + c >= toH ? `te quedan ${w + c - toH}: las ${hm(arr)}` : `te sobra hora: las ${hm(arr)}`}.`),
       pasoFinal(`Llegas a las ${hm(arr)} y sale a las ${hm(bus)}. ¿Lo coges?`, r, d >= 0 ? `Te sobran ${d} min.` : `Te faltan ${-d} min.`),
     ],
-    datos: { variante: 'autobus', now, w, c, bus },
+    datos: { variante: 'autobus', dificultad: nivel(op).d, now, w, c, bus },
   };
 }
 
 function llegoTren(R, op) {
+  const nv = nivel(op);
   let mm, M;
   do {
-    mm = pick(R, [25, 30, 35, 40, 45, 50, 55]);
-    M = pick(R, [25, 35, 40, 45, 50, 55]);
+    // Fácil: cuartos de hora. Difícil: minutos más raros y viajes más largos.
+    mm = pick(R, segun(nv, [30, 45], [25, 30, 35, 40, 45, 50, 55], [35, 40, 50, 55]));
+    M = pick(R, segun(nv, [45], [25, 35, 40, 45, 50, 55], [35, 40, 50, 55]));
   } while (mm + M <= 60);
   const quien = pick(R, ['Tu hermana', 'Tu padre', 'Una amiga']);
   const dep = ri(R, 7, 17) * 60 + mm;
-  const H = ri(R, 1, 4);
+  const H = nv.facil ? ri(R, 1, 2) : nv.dificil ? ri(R, 2, 4) : ri(R, 1, 4);
   const dur = H * 60 + M;
   const arr = dep + dur;
   const tras = dep + H * 60;
@@ -555,10 +561,10 @@ function llegoTren(R, op) {
     return {
       ...comun,
       deslizador: { ...rangoDeslizador(R, arr, dur, 5, { anchoRel: [0.9, 1.3], minimo: dep + 15, maximo: 23 * 60 + 55 }), valor: arr, base: dur, tipo: 'hora', etiqueta: 'Hora de llegada' },
-      datos: { variante: 'tren-desl', dep, H, M },
+      datos: { variante: 'tren-desl', dificultad: nv.d, dep, H, M },
     };
   }
-  return { ...comun, ...mezclar(R, [hm(arr), hm(arr - 60), hm(arr + 60)], [arr, arr - 60, arr + 60], 0), datos: { variante: 'tren', dep, H, M } };
+  return { ...comun, ...mezclar(R, [hm(arr), hm(arr - 60), hm(arr + 60)], [arr, arr - 60, arr + 60], 0), datos: { variante: 'tren', dificultad: nv.d, dep, H, M } };
 }
 
 export function gLlego(R, op = {}) {
@@ -605,19 +611,21 @@ function cuotaGimnasio(R, op) {
       paso(R, `Si vas ${v} veces, ¿cuánto pagas en entradas sueltas?`, v * Ep, [v * Ep + Ep, M, v + Ep], eur, `${v} × ${eur(Ep)} = ${eur(v * Ep)}.`),
       pasoFinal(`Sueltas: ${eur(v * Ep)}. Cuota: ${eur(M)}. ¿Qué te sale más barato?`, r, `La diferencia es de ${eur(Math.abs(dif))} al mes.`),
     ],
-    datos: { variante: 'gimnasio', M, E: Ep, v },
+    datos: { variante: 'gimnasio', dificultad: nivel(op).d, M, E: Ep, v },
   };
 }
 
-function cuotaMetro(R) {
+function cuotaMetro(R, op) {
+  const nv = nivel(op);
   const x = hastaQue(() => {
-    const s = pick(R, [1.5, 1.7, 2]);
+    const s = pick(R, segun(nv, [1.5, 2], [1.5, 1.7, 2], [1.55, 1.65, 1.75, 1.85]));
     const b = Math.round(s * 10 * pick(R, [0.55, 0.6, 0.65]) * 10) / 10;
-    const A = ri(R, 32, 45);
-    const n = pick(R, [10, 16, 20, 24, 30, 40, 46]);
+    const A = nv.facil ? ri(R, 7, 9) * 5 : ri(R, 32, 45);
+    const n = pick(R, segun(nv, [10, 20, 30, 40], [10, 16, 20, 24, 30, 40, 46], [16, 24, 36, 46, 52]));
     const cs = [s * n, Math.ceil(n / 10) * b, A];
     const so = cs.slice().sort((p, q) => p - q);
-    return so[1] - so[0] >= 1.5 ? { s, b, A, n, cs, so } : null;
+    // Los domingos, la mejor opción gana por menos.
+    return so[1] - so[0] >= (nv.dificil ? 1 : 1.5) ? { s, b, A, n, cs, so } : null;
   });
   const { s, b, A, n, cs, so } = x;
   const okI = cs.indexOf(so[0]);
@@ -637,7 +645,7 @@ function cuotaMetro(R) {
       paso(R, `¿Cuántos bonos de 10 necesitas y cuánto cuestan?`, cs[1], [(n / 10) * b + b, Math.max(1, nb - 1) * b + 0.5], (v) => `${eur(v)}`, `Necesitas ${nb} ${nb === 1 ? 'bono' : 'bonos'}: ${nb} × ${eur(b)} = ${eur(cs[1])}.`),
       pasoFinal(`Sencillos ${eur(cs[0])}, bonos ${eur(cs[1])}, abono ${eur(A)}. ¿Qué te conviene?`, m, `Lo más barato son ${eur(so[0])}.`),
     ],
-    datos: { variante: 'metro', s, b, A, n },
+    datos: { variante: 'metro', dificultad: nv.d, s, b, A, n },
   };
 }
 
@@ -697,14 +705,15 @@ function penaGasolinera(R, op) {
       paso(R, `El desvío son ${d}${NBSP}km de ida y otros tantos de vuelta. A 10 céntimos el km, ¿cuánto cuesta?`, 0.2 * d, [0.1 * d, 0.4 * d], eur, `${2 * d}${NBSP}km × 10 céntimos = ${eur(0.2 * d)}.`),
       pasoFinal(`Ahorras ${eur(sv)} y el desvío cuesta unos ${eur(0.2 * d)}. ¿Merece la pena?`, r, `${eur(sv)} − ${eur(0.2 * d)} = ${eur(sv - 0.2 * d)}, más o menos.`),
     ],
-    datos: { variante: 'gasolinera', L, p1, D, d },
+    datos: { variante: 'gasolinera', dificultad: nivel(op).d, L, p1, D, d },
   };
 }
 
 function penaPlazos(R, op) {
+  const nv = nivel(op);
   const { C, n, q, tot } = hastaQue(() => {
-    const C = ri(R, 6, 24) * 25;
-    const n = pick(R, [3, 6, 12]);
+    const C = nv.facil ? ri(R, 3, 12) * 50 : nv.dificil ? ri(R, 6, 24) * 25 - 0.01 : ri(R, 6, 24) * 25;
+    const n = pick(R, segun(nv, [3, 6], [3, 6, 12], [12, 18, 24]));
     const q = r2((C * (1 + pick(R, [0.08, 0.12, 0.15, 0.2]))) / n);
     const tot = r2(q * n);
     return Math.abs(q - (tot - C)) > 1 ? { C, n, q, tot } : null;
@@ -728,10 +737,10 @@ function penaPlazos(R, op) {
     return {
       ...comun,
       deslizador: { ...rangoDeslizador(R, extra, extra, pasoD), valor: extra, base: extra, tipo: 'eur', etiqueta: 'Lo que pagas de más' },
-      datos: { variante: 'plazos-desl', C, n, q },
+      datos: { variante: 'plazos-desl', dificultad: nv.d, C, n, q },
     };
   }
-  return { ...comun, ...mezclar(R, [eur(extra), 'Nada, sale igual', eur(q)], [extra, 0, q], 0), datos: { variante: 'plazos', C, n, q } };
+  return { ...comun, ...mezclar(R, [eur(extra), 'Nada, sale igual', eur(q)], [extra, 0, q], 0), datos: { variante: 'plazos', dificultad: nv.d, C, n, q } };
 }
 
 export function gPena(R, op = {}) {
