@@ -25,6 +25,10 @@ export const segunGrupo = (op, g0, g1) => {
   return g === 0 ? g0 : g === 1 ? g1 : [...g0, ...g1];
 };
 
+// Domingos y fiestas (op.calendario, ver calendario en azar.js): el súper y las tiendas están
+// cerrados. Las situaciones de compras pasan a una tienda de 24 horas o a una tienda en internet.
+export const tiendasCerradas = (op) => Boolean(op && op.calendario && op.calendario.cierranTiendas);
+
 // Quita de la lista lo que ya ha salido hoy (op.evitar: claves de producto). Si no queda nada,
 // devuelve la lista entera y la partida lo resuelve con otra semilla.
 export function sinUsar(lista, clave, evitar) {

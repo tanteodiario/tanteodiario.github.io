@@ -4,7 +4,7 @@
 // Devuelven lo mismo que los de generadores.js (ver la cabecera de ese archivo).
 
 import { ri, pick, shuf, r2, fmt, eur, fN, miles, NBSP } from './azar.js';
-import { ABC, mezclar, hastaQue, franjas, opciones, separadasPorCociente, paso, pasoFinal, nivel, segun, segunGrupo, sinUsar, PRODUCTOS_SUPER } from './comun.js';
+import { ABC, mezclar, hastaQue, franjas, tiendasCerradas, opciones, separadasPorCociente, paso, pasoFinal, nivel, segun, segunGrupo, sinUsar, PRODUCTOS_SUPER } from './comun.js';
 
 const W = NBSP + 'W';
 const G_ = NBSP + 'g';
@@ -24,6 +24,11 @@ export function redondo(x) {
 const TIENDAS = [
   ['SUPERMERCADO LA ESQUINA', 'AUTOSERVICIO EL PUENTE'],
   ['SÚPER DEL BARRIO', 'ALIMENTACIÓN LA PLAZA'],
+];
+// Domingos y fiestas, con el súper cerrado: tiendas de 24 horas.
+const TIENDAS_24H = [
+  ['TIENDA 24 H LA ESQUINA', 'ABIERTO 24 H EL PUENTE'],
+  ['24 HORAS DEL BARRIO', 'TIENDA 24 H LA PLAZA'],
 ];
 
 function precio(R, a, b) {
@@ -59,7 +64,8 @@ export function gTicket(R, op = {}) {
         ? pick(R, facil ? ['doble', '3x2'] : dificil ? ['doble', '3x2', 'sindto', 'descuento', 'total'] : ['doble', '3x2', 'sindto', 'descuento', 'total'])
         : pick(R, facil ? ['promodoble'] : dificil ? ['promodoble', 'descuento', 'descuento', 'total', 'total'] : ['promodoble', 'descuento', 'total']);
   const signo = banda === 'menos' ? -1 : 1;
-  const tienda = pick(R, segunGrupo(op, TIENDAS[0], TIENDAS[1]));
+  const tiendas = tiendasCerradas(op) ? TIENDAS_24H : TIENDAS;
+  const tienda = pick(R, segunGrupo(op, tiendas[0], tiendas[1]));
   const surtido = sinUsar(PRODUCTOS_SUPER, (x) => x[3], op.evitar);
   const t = hastaQue(() => {
     const prods = shuf(R, surtido)
@@ -640,7 +646,7 @@ function etiquetaYogur(R, op) {
   const best = p100.indexOf(Math.min(...p100));
   const g = (x) => fN(Math.round(x * 10) / 10) + G_;
   return {
-    lead: 'Tres yogures de sabores en la nevera del súper, de tamaños distintos. Cada uno da el azúcar «por yogur»:',
+    lead: `Tres yogures de sabores en la nevera ${tiendasCerradas(op) ? 'de la tienda de 24 horas' : 'del súper'}, de tamaños distintos. Cada uno da el azúcar «por yogur»:`,
     extra: `<div class="ticket">${tam.map((x, j) => `<div><span>${ABC[j]} · ${x}${G_}</span><span>${g(az[j])} azúcar</span></div>`).join('')}</div>`,
     q: '¿Cuál tiene menos azúcar por cada 100 g?',
     opts: tam.map((x, j) => `El ${ABC[j]} (${x}${G_})`),
@@ -861,7 +867,7 @@ function eurosAPesetas(R, op) {
   const f = (x) => `Unas ${pta(redondo(x))}`;
   const m = opciones(R, v, [v / 10, v * 10, v / 2, v * 2], f);
   return {
-    lead: `${cosa} cuesta <b class="mono">${eur(E)}</b>. Tu abuela pregunta: «¿Y eso cuántas pesetas son?».`,
+    lead: `${cosa} ${/^Unas /.test(cosa) ? 'cuestan' : 'cuesta'} <b class="mono">${eur(E)}</b>. Tu abuela pregunta: «¿Y eso cuántas pesetas son?».`,
     q: '¿Qué le dices?',
     opts: m.opts,
     valores: m.valores,

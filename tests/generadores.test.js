@@ -3,10 +3,10 @@
 // Genera miles de situaciones por tipo y comprueba que son correctas,
 // recalculando la respuesta buena a partir de los números de cada partida.
 
-import { TYPES, crearRondas, EN_JUEGO, MOMENTOS, MOMENTO_VARIANTE, EN_TIENDA, HORARIO_COMERCIAL, acotarEnJuego, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA, claveDe, gLlego } from '../js/generadores.js';
+import { TYPES, crearRondas, EN_JUEGO, MOMENTOS, MOMENTO_VARIANTE, MOMENTO_CERRADO, gChollo, gCubero, gBarato, gPena, EN_TIENDA, HORARIO_COMERCIAL, acotarEnJuego, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA, claveDe, gLlego } from '../js/generadores.js';
 import { problemasDelDia } from '../js/coherencia.js';
 import { TRUCOS, trucoDe } from '../js/trucos.js';
-import { gPesetas, gTicket } from '../js/mas-situaciones.js';
+import { gPesetas, gTicket, gEtiquetas } from '../js/mas-situaciones.js';
 import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana, calendario } from '../js/azar.js';
 
 const POR_TIPO = Number(process.argv[2]) || 5000;
@@ -397,6 +397,7 @@ function comprobar(r, tipo, semilla) {
   }
   ok(r.etiquetas === undefined || typeof r.etiquetas === 'object', `${tipo}: etiquetas mal formadas`, ctx);
   // Incisos con sus dos comas: «El router, que no se apaga nunca, gasta…».
+  ok(!/\bUnas \S+ cuesta\b|\bUna [^.]* cuestan\b/.test(texto(r.lead)), `${tipo}: «Unas zapatillas cuesta»`, { ...ctx, lead: texto(r.lead) });
   ok(!/(^|\. )[A-ZÁÉÍÓÚ][^,.]*, que [^,.:;]*\b(gasta|cuesta|lleva|trae|sale)\b/.test(texto(r.lead)), `${tipo}: inciso sin cerrar con coma`, { ...ctx, lead: texto(r.lead) });
   if (tipo === 'escote') comprobarReparto(r, ctx);
   if (v === 'ticket') {
@@ -646,7 +647,11 @@ function comprobarDia(rondas, ctx) {
     const [desde, hasta, frase] = MOMENTOS[r.tipo] || [];
     ok(r.hora >= desde && r.hora < hasta && r.hora % 5 === 0, 'día: hora fuera de su franja', { ...ctx, id: r.id, hora: r.hora });
     const base = String(r.datos.variante).replace(/-(desl|reves)$/, '');
-    ok(r.momento === (MOMENTO_VARIANTE[base] || frase), 'día: falta la frase del momento', { ...ctx, id: r.id, momento: r.momento });
+    const cerrado = ctx.dia != null && cierranTiendas(ctx.dia);
+    ok(r.momento === ((cerrado && MOMENTO_CERRADO[base]) || MOMENTO_VARIANTE[base] || frase), 'día: falta la frase del momento', { ...ctx, id: r.id, momento: r.momento });
+    // Domingos y fiestas: ni súper ni compras en una tienda normal (sí la de 24 horas o internet).
+    if (cerrado) ok(!TIENDA_ABIERTA.test(texto(`${r.momento} | ${r.lead} | ${r.extra || ''}`)), 'día: el súper o una tienda abiertos en domingo o fiesta', { ...ctx, id: r.id, t: texto(`${r.momento} | ${r.lead} | ${r.extra || ''}`).slice(0, 200) });
+    else if (EN_TIENDA.has(base)) ok(r.etiquetas.dias === 'comercio', 'día: una tienda sin la etiqueta de días de comercio', { ...ctx, id: r.id });
     // El rótulo describe lo que pasa: de noche no se está en una tienda, ni de viaje si estás en el sofá.
     if (EN_TIENDA.has(base)) ok(r.hora >= HORARIO_COMERCIAL[0] && r.hora <= HORARIO_COMERCIAL[1] && r.etiquetas.horario, 'día: una tienda fuera del horario comercial', { ...ctx, id: r.id, hora: r.hora });
     if (r.hora >= 21 * 60) ok(!/[Ee]n la tienda|[Ee]n caja|[Ee]n el estante/.test(r.lead), 'día: de noche, en una tienda', { ...ctx, id: r.id, lead: r.lead });
@@ -678,6 +683,17 @@ function hayCole(dia) {
   return !(dia >= p - 9 && dia <= p + 1);
 }
 const colegio = { lectivos: 0, otros: 0, destinos: {} };
+// Días que cierran las tiendas, también aparte: domingos, fiestas nacionales de fecha fija y Viernes Santo.
+function cierranTiendas(dia) {
+  const f = new Date(dia * 864e5);
+  const [y, m, d, w] = [f.getUTCFullYear(), f.getUTCMonth() + 1, f.getUTCDate(), f.getUTCDay()];
+  if (w === 0 || [101, 106, 501, 815, 1012, 1101, 1206, 1208, 1225].includes(m * 100 + d)) return true;
+  const [pm, pd] = PASCUA[y];
+  return dia === Date.UTC(y, pm - 1, pd) / 864e5 - 2;
+}
+// Lo que no puede salir con las tiendas cerradas (la tarjeta del súper se mira en el folleto, en casa).
+const TIENDA_ABIERTA = /En el súper|Al salir del súper|Vas al súper|nevera del súper|SUPERMERCADO|SÚPER DEL BARRIO|AUTOSERVICIO|ALIMENTACIÓN|extra en caja|de compras|haciendo recados/;
+const cerrados = { dias: 0, tiendas: 0 };
 
 // Coherencia del día, comprobada con las etiquetas y, aparte, a mano con los datos de cada situación.
 const coherencia = { viajas: 0, recoges: 0, reves: { truco: 0, resultado: 0 }, partidas: 0, conReves: 0 };
@@ -818,6 +834,27 @@ console.log(`Coherencia: ${coherencia.partidas} partidas; tren viajando ${cohere
 ok(coherencia.viajas > 0 && coherencia.recoges > 0, 'tren: falta una de las dos maneras', coherencia);
 ok(coherencia.conReves / coherencia.partidas >= 0.25 && coherencia.conReves / coherencia.partidas <= 0.5, 'pregunta del revés: sale demasiado o demasiado poco', coherencia);
 ok(coherencia.reves.truco > 0 && coherencia.reves.resultado > 0, 'pregunta del revés: falta uno de los dos modos', coherencia.reves);
+
+// Las tiendas, un año entero de fechas: domingos y fiestas, en la tienda de 24 horas o en internet;
+// los demás días, en el súper de siempre.
+const EN_COMPRAS = [['barato', gBarato], ['chollo', gChollo], ['cubero', gCubero], ['ticket', gTicket], ['etiquetas', gEtiquetas], ['pena', gPena]];
+for (let dia = D0; dia < D0 + 366; dia++) {
+  const cal = calendario(dia);
+  const cerrado = cierranTiendas(dia);
+  ok(cal.cierranTiendas === cerrado, 'calendario: día de tiendas cerradas mal calculado', { dia, fecha: new Date(dia * 864e5).toISOString().slice(0, 10), cal });
+  if (cerrado) cerrados.dias++;
+  for (const [id, gen] of EN_COMPRAS) {
+    for (const grupo of [0, 1]) {
+      const r = gen(rngDe(`tiendas-${dia}-${id}-${grupo}`), { grupo, calendario: cal, dificultad: 4 });
+      const t = texto(`${r.lead} | ${r.extra || ''}`);
+      if (cerrado) ok(!TIENDA_ABIERTA.test(t), `${id}: el súper o una tienda abiertos en domingo o fiesta`, { dia, t: t.slice(0, 160) });
+      if (cerrado && /24 horas|24 H|internet/.test(t)) cerrados.tiendas++;
+      if (!cerrado) ok(!/24 horas|24 H|tienda de internet/.test(t), `${id}: la tienda de 24 horas un día normal`, { dia, t: t.slice(0, 160) });
+    }
+  }
+}
+console.log(`Tiendas cerradas: ${cerrados.dias} días al año; ${cerrados.tiendas} situaciones en la tienda de 24 horas o en internet.`);
+ok(cerrados.dias >= 52 && cerrados.tiendas > 0, 'tiendas cerradas: no se aplican', cerrados);
 
 // El colegio, un año entero de fechas: solo de lunes a viernes con clase; los demás días, otro sitio.
 for (let dia = D0; dia < D0 + 366; dia++) {

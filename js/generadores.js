@@ -12,7 +12,7 @@
 
 import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, calendario, NBSP } from './azar.js';
 import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
-import { ABC, E, mezclar, hastaQue, franjas, medioDe, opciones, paso, pasoFinal, separadasDesde, rangoDeslizador, pasoComodo, nivel, segun, segunGrupo, sinUsar, hayHoraEntre, PRODUCTOS_SUPER } from './comun.js';
+import { ABC, E, mezclar, hastaQue, franjas, medioDe, tiendasCerradas, opciones, paso, pasoFinal, separadasDesde, rangoDeslizador, pasoComodo, nivel, segun, segunGrupo, sinUsar, hayHoraEntre, PRODUCTOS_SUPER } from './comun.js';
 import { problemas, problemasDelMomento } from './coherencia.js';
 import { TRUCOS, trucoDe } from './trucos.js';
 export { nivel } from './comun.js';
@@ -162,7 +162,10 @@ function cholloEncadenados(R, op) {
   // Trampas: sumar los descuentos, aplicar solo uno de los dos.
   const m = opciones(R, real, [trap, tras1, O * (1 - b / 100)], eur);
   return {
-    lead: `${it} de <span class="was">${eur(O)}</span> lleva dos carteles: <b>−${a}${NBSP}%</b> en la etiqueta y <b>−${b}${NBSP}% extra</b> en caja.`,
+    // Domingos y fiestas, con las tiendas cerradas, se compra por internet.
+    lead: tiendasCerradas(op)
+      ? `${it} de <span class="was">${eur(O)}</span> sale en una tienda de internet con dos rebajas: <b>−${a}${NBSP}%</b> en el precio y <b>−${b}${NBSP}% extra</b> con un código al pagar.`
+      : `${it} de <span class="was">${eur(O)}</span> lleva dos carteles: <b>−${a}${NBSP}%</b> en la etiqueta y <b>−${b}${NBSP}% extra</b> en caja.`,
     q: '¿Cuánto pagas al final?',
     ...m,
     exp: `Primero, −${a}${NBSP}% de ${eur(O)}: quedan ${eur(tras1)}. Después, −${b}${NBSP}% sobre ese precio ya rebajado: quedan <b>${eur(real)}</b>. El descuento total es de un ${pc(100 - (real / O) * 100)}, no de un ${a + b}${NBSP}%.`,
@@ -375,7 +378,7 @@ function cuberoMonedero(R, op) {
   const m = B - T;
   const r = franjas(CUBERO, franjaCubero(m));
   return {
-    lead: 'Vas al súper con lo justo y sin móvil a mano. Esto es lo que llevas en la cesta:',
+    lead: `Vas ${tiendasCerradas(op) ? 'a la tienda de 24 horas' : 'al súper'} con lo justo y sin móvil a mano. Esto es lo que llevas en la cesta:`,
     extra: ticketCesta(its, `<div class="tot"><span>En el monedero</span><span>${eur(B)}</span></div>`),
     q: '¿Te llega el dinero?',
     ...r,
@@ -1231,16 +1234,36 @@ export const MOMENTO_VARIANTE = {
   viaje: 'Por la noche, echando cuentas del viaje',
   bote: 'Por la noche, en el chat del regalo',
 };
+// Domingos y fiestas, con el súper y las tiendas cerradas: la compra es en una tienda de 24 horas
+// y lo demás, por internet o de camino (ver tiendasCerradas en comun.js).
+export const MOMENTO_CERRADO = {
+  barato: 'En la tienda de 24 horas',
+  racion: 'En la tienda de 24 horas, mirando etiquetas',
+  raciones: 'En la tienda de 24 horas, mirando etiquetas',
+  yogur: 'En la tienda de 24 horas, mirando etiquetas',
+  ticket: 'Al salir de la tienda de 24 horas',
+  encadenados: 'A media mañana, mirando ofertas en internet',
+  subebaja: 'A media mañana, mirando ofertas en internet',
+  reduflacion: 'A media mañana, mirando ofertas en internet',
+  masgratis: 'A media mañana, mirando ofertas en internet',
+  plazos: 'Por la tarde, mirando una tienda en internet',
+  gasolinera: 'Por la tarde, de vuelta en coche',
+  tarjeta: 'Por la tarde, mirando un folleto',
+};
 // Las que pasan en una tienda, solo en horario comercial (de 9:00 a 21:30).
 export const HORARIO_COMERCIAL = [540, 1290];
 export const EN_TIENDA = new Set(['barato', 'encadenados', 'subebaja', 'reduflacion', 'masgratis', 'cubero', 'cubero-suma', 'cambio', 'ticket', 'plazos', 'racion', 'raciones', 'yogur']);
 const varianteBase = (r) => String((r.datos && r.datos.variante) || '').replace(/-(desl|reves)$/, '');
 
-// Rótulo y etiquetas del momento de una situación ya generada.
-function enSuMomento(r) {
+// Rótulo y etiquetas del momento de una situación ya generada. En las tiendas: horario comercial
+// y, salvo los días que cierran (cuando la situación ya pasa en la tienda de 24 horas o en internet),
+// la etiqueta de días de comercio.
+function enSuMomento(r, cal) {
   const v = varianteBase(r);
-  const momento = MOMENTO_VARIANTE[v] || MOMENTOS[r.tipo][2];
-  return EN_TIENDA.has(v) ? { ...r, momento, etiquetas: { ...r.etiquetas, horario: HORARIO_COMERCIAL } } : { ...r, momento };
+  const cerrado = Boolean(cal && cal.cierranTiendas);
+  const momento = (cerrado && MOMENTO_CERRADO[v]) || MOMENTO_VARIANTE[v] || MOMENTOS[r.tipo][2];
+  if (!EN_TIENDA.has(v)) return { ...r, momento };
+  return { ...r, momento, etiquetas: { ...r.etiquetas, horario: HORARIO_COMERCIAL, ...(cerrado ? {} : { dias: 'comercio' }) } };
 }
 
 export function horaDe(tipo, semilla) {
@@ -1321,7 +1344,7 @@ export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad 
         r = { id: p.id, tipo: p.tipo, name, hora, ...g(R, { ...comun, formato: desl.includes(p.id) ? 'deslizador' : 'opciones', reves: alReves === 'resultado' }) };
         if (alReves === 'truco') r = conTrucoPrimero(r);
       }
-      r = enSuMomento(r);
+      r = enSuMomento(r, cal);
       if (!problemasDelMomento(r, cal).length && !otras.some((o) => problemas(r, o).length)) break;
     }
     hechas.push(acotarEnJuego(r));

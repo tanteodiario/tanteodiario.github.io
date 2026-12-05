@@ -6,7 +6,8 @@
 //   fuera:     [desde, hasta] en minutos: vas de viaje y no estás en tu ciudad.
 //   ocupado:   [desde, hasta]: estás en otro sitio (en la estación, llevando a alguien al colegio…).
 //   dias:      'lectivos' (colegio: de lunes a viernes, fuera de fiestas y vacaciones escolares)
-//              o 'laborables' (trabajo: de lunes a viernes, fuera de fiestas).
+//              o 'laborables' (trabajo: de lunes a viernes, fuera de fiestas)
+//              o 'comercio' (una tienda normal: cerrada los domingos y fiestas).
 //   horario:   [desde, hasta]: solo puede pasar a esas horas (una tienda, en horario comercial).
 // Ninguna otra situación del día puede caer dentro de un tramo «fuera» u «ocupado».
 
@@ -38,6 +39,7 @@ export function problemasDelMomento(r, cal) {
   const out = [];
   if (cal && e.dias === 'lectivos' && !cal.lectivo) out.push('colegio en un día sin clase');
   if (cal && e.dias === 'laborables' && !cal.laborable) out.push('trabajo en un día de fiesta');
+  if (cal && e.dias === 'comercio' && cal.cierranTiendas) out.push('tienda abierta en domingo o fiesta');
   if (e.horario && r.hora != null && !dentro(r.hora, e.horario)) out.push(`a las ${r.hora} está cerrado`);
   return out;
 }

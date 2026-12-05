@@ -145,8 +145,8 @@ function pascua(anio) {
 // Fiestas nacionales de fecha fija [mes, día] (mes de 1 a 12).
 const FIESTAS = [[1, 1], [1, 6], [5, 1], [8, 15], [10, 12], [11, 1], [12, 6], [12, 8], [12, 25]];
 
-// El día en el calendario: día de la semana, si es laborable (de lunes a viernes y no es fiesta)
-// y si es lectivo (laborable y fuera de las vacaciones escolares típicas: del 23 de diciembre
+// El día en el calendario: día de la semana, si es fiesta, si es laborable (de lunes a viernes
+// y no es fiesta), si cierran las tiendas (domingos y fiestas) y si es lectivo (laborable y fuera de las vacaciones escolares típicas: del 23 de diciembre
 // al 7 de enero, Semana Santa —del viernes de Dolores al lunes de Pascua— y del 24 de junio
 // al 7 de septiembre).
 export function calendario(dia) {
@@ -159,5 +159,5 @@ export function calendario(dia) {
   const md = mes * 100 + d;
   const p = pascua(f.getUTCFullYear());
   const vacaciones = md >= 1223 || md <= 107 || (md >= 624 && md <= 907) || (dia >= p - 9 && dia <= p + 1);
-  return { semana, laborable, lectivo: laborable && !vacaciones };
+  return { semana, fiesta, laborable, cierranTiendas: semana === 0 || fiesta, lectivo: laborable && !vacaciones };
 }
