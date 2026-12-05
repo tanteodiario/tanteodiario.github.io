@@ -393,6 +393,16 @@ main {
 
 .ticket div span:last-child { white-space: nowrap; }
 
+.ticket .tienda {
+  display: block;
+  text-align: center;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-bottom: 2px dashed var(--mut);
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+}
+
 .ticket .tot {
   border-top: 2px dashed var(--mut);
   margin-top: 6px;
@@ -518,6 +528,27 @@ main {
   padding: 8px 10px;
   margin: 6px 0;
 }
+
+.cuaderno li:has(.fav) {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.fav {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -4px -10px -10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fav[aria-pressed='true'] { color: var(--red); }
 
 .cuaderno li.oculto {
   background: transparent;
@@ -799,6 +830,41 @@ main {
   margin: 12px 0;
 }
 
+/* Pregunta del revés: el truco va antes de la pregunta */
+.trick.previo { border-left-color: var(--blue); }
+
+/* «¿Te acuerdas?»: un truco favorito en la pantalla final */
+.trick.recuerda { border-left-color: var(--red); }
+
+/* Precio por kilo, litro o unidad de las tres ofertas, como barras (la mejor, resaltada) */
+.precios { margin: 10px 0 2px; }
+
+.pb {
+  display: grid;
+  grid-template-columns: 1.4em 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 0;
+  font: 600 0.875rem 'IBM Plex Mono', ui-monospace, monospace;
+  color: var(--mut);
+}
+
+.pt {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.pt span {
+  display: block;
+  height: 100%;
+  background: var(--mut);
+}
+
+.pb.mejor { color: var(--blue); }
+.pb.mejor .pt span { background: var(--blue); }
+
 /* ---------- Botones ---------- */
 
 .next,
@@ -953,6 +1019,18 @@ main {
   margin: 0 0 8px;
   padding-left: 1.2em;
 }
+
+.pie .ajuste label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.pie .ajuste input { width: 20px; height: 20px; accent-color: var(--ink); }
+
+.pie a { color: inherit; font-weight: 600; }
 
 /* ---------- Movimiento reducido ---------- */
 

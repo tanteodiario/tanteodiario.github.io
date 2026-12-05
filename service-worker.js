@@ -2,7 +2,7 @@
 // Guarda el juego para que funcione sin conexión.
 // Al cambiar cualquier archivo del juego, sube VERSION para que se renueve la caché.
 
-const VERSION = 'tanteo-v10';
+const VERSION = 'tanteo-v11';
 const FUENTES = 'tanteo-fuentes-v1';
 
 const ARCHIVOS = [
@@ -11,6 +11,7 @@ const ARCHIVOS = [
   './css/estilos.css',
   './js/azar.js',
   './js/comun.js',
+  './js/coherencia.js',
   './js/generadores.js',
   './js/mas-situaciones.js',
   './js/trucos.js',
@@ -40,24 +41,31 @@ self.addEventListener('install', (e) => {
   );
 });
 
+// Borra todas las cachés «tanteo-…» que no sean la de esta versión ni la de las fuentes.
+function limpiar() {
+  return caches.keys().then((claves) => Promise.all(claves.filter((k) => k.startsWith('tanteo-') && k !== VERSION && k !== FUENTES).map((k) => caches.delete(k))));
+}
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches
-      .keys()
-      .then((claves) =>
-        Promise.all(claves.filter((k) => k.startsWith('tanteo-') && k !== VERSION && k !== FUENTES).map((k) => caches.delete(k))),
-      )
-      .then(() => self.clients.claim()),
-  );
+  e.waitUntil(limpiar().then(() => self.clients.claim()));
 });
+
+// Por qué una caché vieja (tanteo-v8) podía sobrevivir al relevo: el service worker viejo
+// seguía atendiendo peticiones que ya había empezado y, al llegar la respuesta de la red, hacía
+// caches.open('tanteo-v8'), que vuelve a crear la caché que el nuevo acababa de borrar.
+// Arreglo, por los dos lados:
+// · este service worker solo guarda en su caché si todavía existe (si un sucesor la ha borrado,
+//   no la resucita);
+// · y, como los service workers viejos ya instalados no tienen este arreglo, se vuelve a limpiar
+//   cada vez que se carga la página (es barato: solo mira los nombres de las cachés).
+function guardarEnCache(clave, respuesta) {
+  return caches.has(VERSION).then((sigue) => (sigue ? caches.open(VERSION).then((c) => c.put(clave, respuesta)) : undefined));
+}
 
 // Red con límite de tiempo: con mala cobertura, a los 4 s se usa lo guardado.
 function primeroLaRed(req, clave) {
   const red = fetch(req).then((r) => {
-    if (r.ok) {
-      const copia = r.clone();
-      caches.open(VERSION).then((c) => c.put(clave, copia));
-    }
+    if (r.ok) guardarEnCache(clave, r.clone()).catch(() => {});
     return r;
   });
   const guardada = () => caches.match(clave, { ignoreSearch: true });
@@ -90,6 +98,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
 
   if (req.mode === 'navigate') {
+    e.waitUntil(limpiar().catch(() => {}));
     e.respondWith(primeroLaRed(new Request(url.origin + url.pathname, { cache: 'no-cache' }), './index.html'));
     return;
   }

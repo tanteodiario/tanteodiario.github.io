@@ -63,6 +63,18 @@ const codigo = [
 ];
 for (const a of codigo) ok(lista.includes(a), `service worker: ${a} no está en ARCHIVOS (no funcionaría sin conexión)`);
 ok(/k\.startsWith\('tanteo-'\) && k !== VERSION/.test(sw), 'service worker: no limpia las cachés viejas');
+// Una caché vieja no puede resucitar: solo se guarda si la caché de la versión sigue existiendo,
+// y se vuelve a limpiar al cargar la página (los service workers viejos no traen el arreglo).
+ok(/caches\.has\(VERSION\)/.test(sw), 'service worker: guarda en su caché aunque la hayan borrado');
+ok(!/caches\.open\(VERSION\)\.then\(\(c\) => c\.put/.test(sw.replace(/function guardarEnCache[\s\S]*?\n}/, '')), 'service worker: hay un caches.open(VERSION) sin comprobar que la caché sigue ahí');
+ok(/req\.mode === 'navigate'\) \{\s*e\.waitUntil\(limpiar\(\)/.test(sw), 'service worker: no limpia al cargar la página');
+
+/* ---------- Pie y pruebas ---------- */
+
+ok(html.includes('href="https://emiliocasanovabiscarri.github.io/Almanaque/"'), 'falta el enlace a Almanaque');
+ok(html.includes('id="vibrar"') && /id="ajuste-vibrar" hidden/.test(html), 'falta el interruptor de vibración (oculto hasta saber si el móvil vibra)');
+const juego = leer('js/juego.js');
+ok(/#fecha-/.test(juego) && /localhost/.test(juego) && /CLAVES\.pruebas/.test(juego), 'la fecha forzada no está limitada a desarrollo');
 
 if (fallos) {
   console.error(`\n${fallos} fallos en ${comprobaciones} comprobaciones (web).`);

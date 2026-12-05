@@ -3,7 +3,8 @@
 // Genera miles de situaciones por tipo y comprueba que son correctas,
 // recalculando la respuesta buena a partir de los números de cada partida.
 
-import { TYPES, crearRondas, EN_JUEGO, MOMENTOS, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
+import { TYPES, crearRondas, EN_JUEGO, MOMENTOS, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA, claveDe } from '../js/generadores.js';
+import { problemasDelDia } from '../js/coherencia.js';
 import { TRUCOS, trucoDe } from '../js/trucos.js';
 import { gPesetas, gTicket } from '../js/mas-situaciones.js';
 import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana } from '../js/azar.js';
@@ -62,8 +63,19 @@ const CORRECTA = {
   'cubero-suma': (d) => d.precios.reduce((s, x) => s + Math.round(x * 100), 0) / 100,
   propina: (d) => (d.T * 1.1) / d.N,
   'propina-desl': (d) => (d.T * 1.1) / d.N,
+  'propina-reves': (d) => (d.P * d.N) / 1.1,
   viaje: (d) => d.X - (d.X + d.Y) / 3,
+  'viaje-desl': (d) => d.X - (d.X + d.Y) / 3,
+  bote: (d) => (d.X * (1 - d.dto / 100)) / d.N,
+  'bote-desl': (d) => (d.X * (1 - d.dto / 100)) / d.N,
+  cambio: (d) => d.B - d.precios.reduce((s, x) => s + Math.round(x * 100), 0) / 100,
+  'cambio-desl': (d) => d.B - d.precios.reduce((s, x) => s + Math.round(x * 100), 0) / 100,
   seis: (d) => (d.a * 6) / d.b,
+  'seis-reves': (d) => (d.usado * d.b) / 6,
+  cole: (d) => d.T - d.w - d.p,
+  'cole-desl': (d) => d.T - d.w - d.p,
+  tarjeta: (d) => (d.W * 52 * d.dto) / 100 - d.X,
+  'tarjeta-desl': (d) => (d.W * 52 * d.dto) / 100 - d.X,
   autobus: (d) => fr3(d.bus - (d.now + d.w + d.c), 5, 0, 'sobra', 'justo', 'falta'),
   tren: (d) => d.dep + d.H * 60 + d.M,
   'tren-desl': (d) => d.dep + d.H * 60 + d.M,
@@ -95,6 +107,9 @@ const CORRECTA = {
   grados: (d) => ((d.F - 32) * 5) / 9,
   millas: (d) => d.mi * 1.609344,
   pulgadas: (d) => d.pu * 2.54,
+  equipaje: (d) => d.lb * 0.45359237,
+  mph: (d) => d.mph * 1.609344,
+  'propina-usa': (d) => d.B * 0.2,
   racion: (d) => (d.a * 100) / d.rac,
   raciones: (d) => d.P / d.s,
   yogur: (d) => Math.min(...d.az.map((a, j) => (a * 100) / d.tam[j])),
@@ -200,7 +215,43 @@ const REGLAS = {
     const v = d.E / (d.P / PTA);
     ok(Math.abs(v - Math.round(v * 2) / 2) <= 0.15, 'pesetas: la comparación no es clara', { ...d, v });
   },
+  cambio: (d) => reglaCambio(d),
+  'cambio-desl': (d) => reglaCambio(d),
+  cole: (d) => reglaCole(d),
+  'cole-desl': (d) => reglaCole(d),
+  propina: (d) => reglaCuenta(d, d.T),
+  'propina-desl': (d) => reglaCuenta(d, d.T),
+  'propina-reves': (d) => reglaCuenta(d, (d.P * d.N) / 1.1),
+  'seis-reves': (d) => ok(Number.isInteger(d.usado) && (!d.contable || Number.isInteger(d.a)), 'seis (revés): cantidades raras', d),
+  tarjeta: (d) => ok(CORRECTA.tarjeta(d) >= 12, 'tarjeta: no ahorra lo bastante', d),
+  viaje: (d) => reglaViaje(d),
+  'viaje-desl': (d) => reglaViaje(d),
 };
+
+// La vuelta: el tanteo de medio euro lleva a ella (dentro del 4 %).
+function reglaCambio(d) {
+  const v = CORRECTA.cambio(d);
+  const rd = d.precios.reduce((s, x) => s + Math.round(x * 2) / 2, 0);
+  ok([20, 50].includes(d.B) && v >= 4, 'cambio: billete o vuelta raros', d);
+  ok(Math.abs(d.B - rd - v) <= 0.04 * v + 1e-9, 'cambio: redondear a medio euro se aleja de la vuelta', d);
+}
+// El colegio: se sale después de «ahora» y la resta cruza la hora en punto.
+function reglaCole(d) {
+  const sal = d.T - d.w - d.p;
+  ok(sal >= d.ahora + 5, 'cole: hay que salir antes de «ahora»', d);
+  ok(Math.floor(sal / 60) < Math.floor(d.T / 60), 'cole: la resta no cruza la hora en punto', d);
+}
+// Cuentas de bar con pinta real: a la decena de céntimo y entre 8 y 25 € por cabeza.
+function reglaCuenta(d, T) {
+  ok(casi(T * 10, Math.round(T * 10), 1e-6), 'escote: la cuenta no va a la decena de céntimo', { ...d, T });
+  ok(T / d.N >= 8 - 1e-9 && T / d.N <= 25 + 1e-9, 'escote: la cuenta por cabeza no es realista', { ...d, T });
+}
+// El viaje: entre 150 y 260 € de hotel, y «darle su parte» no se confunde con la buena.
+function reglaViaje(d) {
+  const S = (d.X + d.Y) / 3;
+  ok(S >= 60 - 1e-9 && S <= 110 + 1e-9 && d.X >= 1.75 * S - 0.01 && d.X <= 2.3 * S + 0.01, 'viaje: importes poco realistas', d);
+  ok(Math.abs(d.X - 2 * S) >= 0.15 * S - 1e-9, 'viaje: darle su parte casi coincide con la buena', d);
+}
 
 /* ---------- Comprobaciones comunes ---------- */
 
@@ -240,6 +291,11 @@ function comprobarDeslizador(r, tipo, ctx, buena) {
   const cerca = Math.round((d.valor - d.min) / d.paso) * d.paso + d.min;
   ok(puntuarDeslizador(d, cerca).nivel === 'clavado', `${tipo}: ningún punto del deslizador da «clavado»`, { ...ctx, d });
   ok(d.tipo !== 'hora' || d.max <= 1439, `${tipo}: la hora pasa de medianoche`, { ...ctx, d });
+  // En euros, el rango va de más o menos el 40 % al 160 % de la respuesta: nunca desde 0 €.
+  if (d.tipo === 'eur') ok(d.min > 0 && d.min >= 0.25 * d.valor - d.paso && d.max <= 1.85 * d.valor + d.paso && d.min <= 0.8 * d.valor && d.max >= 1.2 * d.valor, `${tipo}: el rango del deslizador no va del 40 % al 160 %`, { ...ctx, d });
+  // Pasos cómodos: entre 10 y 60 marcas.
+  const marcas = (d.max - d.min) / d.paso;
+  ok(marcas >= 10 && marcas <= 160 && [0.1, 0.2, 0.5, 1, 2, 5, 10, 15].includes(d.paso), `${tipo}: pasos del deslizador incómodos`, { ...ctx, d, marcas });
 }
 
 /* ---------- Ayuda paso a paso ---------- */
@@ -262,6 +318,8 @@ function comprobarPasos(r, tipo, ctx) {
   }
 }
 
+const SIN_RANGO = new Set(['grados', 'tren', 'autobus', 'cole', 'barato', 'yogur', 'metro', 'semanas', 'caras', 'gordo', 'euromillones', 'gasto']);
+
 /* ---------- Comprobación de una ronda ---------- */
 
 function comprobar(r, tipo, semilla) {
@@ -270,7 +328,17 @@ function comprobar(r, tipo, semilla) {
   for (const campo of ['lead', 'q', 'exp', 'truco', 'motivo']) {
     ok(typeof r[campo] === 'string' && r[campo].length > 0, `${tipo}: falta «${campo}»`, ctx);
   }
-  textosLimpios([r.lead, r.extra || '', r.q, r.exp, r.truco, r.motivo, ...(r.opts || [])], tipo, ctx);
+  textosLimpios([r.lead, r.extra || '', r.antes || '', r.q, r.exp, r.truco, r.motivo, ...(r.opts || [])], tipo, ctx);
+  // Textos que despistaban.
+  ok(!/€\/kWh/.test(r.lead), `${tipo}: «el kWh está a 0,22 €/kWh» repite la unidad`, { ...ctx, lead: r.lead });
+  ok(!/quita el descuento/.test(r.truco), `${tipo}: el truco dice «quita el descuento»`, ctx);
+  if (v === 'reduflacion') {
+    const nombre = { 3: 'un tercio', 4: 'una cuarta parte', 5: 'una quinta parte' };
+    const d = r.datos;
+    ok(r.truco.includes(`quitar ${nombre[Math.round(d.Gb / (d.Gb - d.Ga))]}`) && r.truco.includes(`encarece ${nombre[Math.round(d.Ga / (d.Gb - d.Ga))]}`), 'reduflación: el truco no encaja con los números del caso', { ...ctx, d, truco: r.truco });
+    ok(casi(d.Gb / d.Ga - 1, 1 / Math.round(d.Ga / (d.Gb - d.Ga)), 1e-9), 'reduflación: la subida no es una fracción sencilla', d);
+  }
+  ok(r.etiquetas === undefined || typeof r.etiquetas === 'object', `${tipo}: etiquetas mal formadas`, ctx);
   ok(typeof r.stake === 'number' && Number.isFinite(r.stake) && r.stake > 0, `${tipo}: importe en juego no positivo`, { ...ctx, stake: r.stake });
 
   vistos[v] = (vistos[v] || 0) + 1;
@@ -293,6 +361,11 @@ function comprobar(r, tipo, semilla) {
       ok(r.opts.length === 3, `${tipo}/${v}: una pregunta de franjas no tiene 3 opciones`, ctx);
     }
     ok(!r.valores.some((x) => typeof x === 'boolean'), `${tipo}/${v}: quedan preguntas de Sí/No`, { ...ctx, textos });
+    // Sin trampas absurdas: entre la mitad y el triple de la buena (salvo «Nada…», los grados,
+    // las horas y las loterías, donde los órdenes de magnitud son justo la lección).
+    if (!ORDEN_FRANJAS[v] && !SIN_RANGO.has(v) && r.valores.every((x) => typeof x === 'number')) {
+      for (const x of r.valores) if (x !== 0) ok(x >= buena / 2 - 1e-9 && x <= buena * 3 + 1e-9, `${tipo}/${v}: trampa absurda (fuera de la mitad al triple)`, { ...ctx, x, buena, textos });
+    }
     // Medio acierto: solo cuando la buena es «Da casi igual», y en la opción que de verdad sale mejor.
     if (r.medio !== undefined && r.medio >= 0) {
       ok(r.valores[r.ok] === 'igual' && r.medio !== r.ok && r.valores[r.medio] !== 'igual', `${tipo}/${v}: medio acierto mal puesto`, { ...ctx, medio: r.medio, valores: r.valores });
@@ -317,9 +390,12 @@ for (const [id, , gen] of TYPES) {
   for (const formato of formatos) {
     for (let k = 0; k < POR_TIPO; k++) {
       const semilla = `test-${id}-${formato}-${k}`;
+      // Sin grupo (partida libre) y con los grupos de los días pares e impares; de vez en cuando, al revés.
+      const grupo = [null, 0, 1][k % 3];
+      const reves = k % 5 === 0;
       let r;
       try {
-        r = gen(rngDe(semilla), { formato });
+        r = gen(rngDe(semilla), { formato, grupo, reves });
       } catch (e) {
         falla(`${id}: error al generar: ${e.message}`, { semilla });
         continue;
@@ -507,7 +583,39 @@ function comprobarDia(rondas, ctx) {
     const v = r.datos.variante;
     if (v === 'autobus') ok(r.datos.now === r.hora, 'día: el autobús no va a la hora de la línea de tiempo', { ...ctx, now: r.datos.now, hora: r.hora });
     if (v === 'tren' || v === 'tren-desl') ok(r.datos.dep >= r.hora && r.datos.dep < r.hora + 60, 'día: el tren no sale poco después de la hora de la línea de tiempo', { ...ctx, dep: r.datos.dep, hora: r.hora });
+    if (v === 'cole' || v === 'cole-desl') ok(r.datos.ahora === r.hora, 'día: el colegio no va a la hora de la línea de tiempo', { ...ctx, ahora: r.datos.ahora, hora: r.hora });
+    ok(!/lo mínimo|en realidad/.test(r.motivo), 'día: lo que hay en juego enseña cuentas internas', { ...ctx, motivo: r.motivo });
   });
+  comprobarCoherencia(rondas, ctx);
+}
+
+// Coherencia del día, comprobada con las etiquetas y, aparte, a mano con los datos de cada situación.
+const coherencia = { viajas: 0, recoges: 0, reves: { truco: 0, resultado: 0 }, partidas: 0, conReves: 0 };
+function comprobarCoherencia(rondas, ctx) {
+  const pr = problemasDelDia(rondas);
+  ok(pr.length === 0, 'día: situaciones que se contradicen', { ...ctx, pr });
+  // Una sola cena: si se cocina «antes de cenar», no hay cena fuera.
+  const cenas = rondas.filter((r) => r.tipo === 'seis' || (r.datos.variante.startsWith('propina') && r.datos.clave === 'cena'));
+  ok(cenas.length <= 1, 'día: dos cenas', { ...ctx, cenas: cenas.map((r) => r.id) });
+  // El mismo producto no se repite (tampoco a ojo: «café» solo en una situación).
+  const productos = rondas.flatMap((r) => (r.etiquetas && r.etiquetas.productos) || []);
+  ok(new Set(productos).size === productos.length, 'día: producto repetido', { ...ctx, productos });
+  const conCafe = rondas.filter((r) => /\bcaf[eé]\b/i.test(texto(r.lead + ' ' + (r.extra || ''))));
+  ok(conCafe.length <= 1, 'día: el café sale dos veces', { ...ctx, ids: conCafe.map((r) => r.id) });
+  // El tren: si viajas tú, nada más pasa hasta que llegas; si recoges a alguien, nada mientras estás en la estación.
+  for (const r of rondas) {
+    const d = r.datos;
+    if (d.variante !== 'tren' && d.variante !== 'tren-desl') continue;
+    const arr = d.dep + d.H * 60 + d.M;
+    const [a, b] = d.modo === 'viajas' ? [r.hora, arr + 15] : [arr - 15, arr + 30];
+    coherencia[d.modo]++;
+    ok(!rondas.some((o) => o !== r && o.hora >= a && o.hora <= b), `día: el tren (${d.modo}) choca con otra situación`, { ...ctx, a, b, horas: rondas.map((o) => o.hora) });
+  }
+  coherencia.partidas++;
+  const rv = rondas.filter((r) => r.antes || /-reves$/.test(r.datos.variante));
+  ok(rv.length <= 1, 'día: más de una pregunta del revés', ctx);
+  if (rv.length) coherencia.conReves++;
+  for (const r of rv) coherencia.reves[r.antes ? 'truco' : 'resultado']++;
 }
 
 // Un año entero de partidas del día (y unos cuantos días más).
@@ -543,6 +651,21 @@ for (let dia = D0 - 30; dia < D0 + 400; dia++) {
   }
 }
 ok(new Set(RUEDA).size === TYPES.length && RUEDA.every((id) => TYPES.some((t) => t[0] === id)), 'rotación: la rueda no tiene todos los tipos una vez');
+
+// Variedad: una misma variante no se repite en días seguidos (un año de fechas, y algo más).
+let anterior = null;
+const clavesVistas = {};
+for (let dia = D0 - 30; dia < D0 + 400; dia++) {
+  const hoy = Object.fromEntries(crearRondas({ diaria: true, dia }).filter((r) => r.tipo !== 'pesetas').map((r) => [r.tipo, claveDe(r)]));
+  for (const [tipo, clave] of Object.entries(hoy)) {
+    ok(Boolean(clave), 'variedad: ronda sin clave de variante', { dia, tipo });
+    if (anterior && anterior[tipo] !== undefined) ok(anterior[tipo] !== clave, 'variedad: la misma variante dos días seguidos', { dia, tipo, clave });
+    (clavesVistas[tipo] ??= new Set()).add(clave);
+  }
+  anterior = hoy;
+}
+for (const [tipo, claves] of Object.entries(clavesVistas)) ok(claves.size >= 2, `variedad: «${tipo}» tiene una sola variante`, [...claves]);
+console.log(`Variantes por tipo en un año: ${Object.entries(clavesVistas).map(([t, c]) => `${t} ${c.size}`).join(', ')}.`);
 console.log(`Rotación: como mucho ${peorDescanso} días seguidos fuera.`);
 
 // Día de pesetas: el primer domingo de cada mes, comprobado a mano con el calendario local.
@@ -561,6 +684,13 @@ for (let y = 2024; y <= 2040; y++) {
 }
 ok(esDiaDePesetas(numeroDeDia(new Date(2026, 11, 6))) && !esDiaDePesetas(numeroDeDia(new Date(2026, 11, 13))), 'Día de pesetas: diciembre de 2026');
 ok(esDiaDePesetas(numeroDeDia(new Date(2027, 7, 1))) && !esDiaDePesetas(numeroDeDia(new Date(2027, 7, 8))), 'Día de pesetas: 1 de agosto de 2027 (domingo y día 1)');
+// La fecha de prueba de #fecha-2027-01-03: primer domingo de enero, con 2 o 3 situaciones en pesetas.
+{
+  const dia = numeroDeDia(new Date(2027, 0, 3));
+  const r = crearRondas({ diaria: true, dia });
+  const pta = r.filter((x) => x.tipo === 'pesetas');
+  ok(esDiaDePesetas(dia) && pta.length >= 2 && pta.length <= 3 && r.length === 8, 'Día de pesetas del 3 de enero de 2027', r.map((x) => x.id));
+}
 
 const ordenes = new Set();
 for (let k = 0; k < 300; k++) {
@@ -579,6 +709,13 @@ for (let k = 0; k < 300; k++) {
   ok(JSON.stringify(tiposLibres('libre-ref-' + k + '-orden'.slice(0, 0), ref)) === JSON.stringify(tiposLibres('libre-ref-' + k, ref)), 'partida libre: no es determinista', { k });
 }
 ok(ordenes.size > 250, 'partida libre: se repiten demasiado', { distintos: ordenes.size });
+
+// Más partidas del día, para la coherencia (tres años) y el reparto de la pregunta del revés.
+for (let dia = D0 + 400; dia < D0 + 1100; dia++) comprobarDia(crearRondas({ diaria: true, dia }), { dia });
+console.log(`Coherencia: ${coherencia.partidas} partidas; tren viajando ${coherencia.viajas}, recogiendo ${coherencia.recoges}; del revés en ${coherencia.conReves} (truco primero ${coherencia.reves.truco}, resultado ${coherencia.reves.resultado}).`);
+ok(coherencia.viajas > 0 && coherencia.recoges > 0, 'tren: falta una de las dos maneras', coherencia);
+ok(coherencia.conReves / coherencia.partidas >= 0.25 && coherencia.conReves / coherencia.partidas <= 0.5, 'pregunta del revés: sale demasiado o demasiado poco', coherencia);
+ok(coherencia.reves.truco > 0 && coherencia.reves.resultado > 0, 'pregunta del revés: falta uno de los dos modos', coherencia.reves);
 
 /* ---------- 4. Formato español ---------- */
 

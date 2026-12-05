@@ -13,6 +13,9 @@
 //                  (n respuestas y p puntos por tipo; los campos nuevos se añaden con valores por defecto)
 //   tanteo.trucos  = [ids del catálogo de js/trucos.js ya vistos]
 //   tanteo.pasadas = { dia: { res, terminada } }  partidas del día de los últimos días (para el archivo)
+//   tanteo.favoritos = [ids de trucos marcados con estrella]
+//   tanteo.vibrar    = true | false  (vibrar al acertar; por defecto, sí)
+//   tanteo.pruebas   = true  solo para probar: deja forzar la fecha con #fecha-AAAA-MM-DD
 
 import { TYPES } from './generadores.js';
 
@@ -25,6 +28,9 @@ export const CLAVES = {
   letra: 'tanteo.letra',
   trucos: 'tanteo.trucos',
   pasadas: 'tanteo.pasadas',
+  favoritos: 'tanteo.favoritos',
+  vibrar: 'tanteo.vibrar',
+  pruebas: 'tanteo.pruebas',
 };
 
 export const STATS0 = { jugadas: 0, aciertos: 0, ahorrado: 0, racha: 0, mejorRacha: 0, ultimoDia: null };
@@ -145,6 +151,9 @@ export function tipoAReforzar(st, tipos) {
 
 export const migrarTrucos = (x) => (Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string'))] : []);
 export const anotarTruco = (lista, id) => (lista.includes(id) ? lista : [...lista, id]);
+// Trucos favoritos (la estrella del cuaderno): misma forma que los trucos vistos.
+export const migrarFavoritos = migrarTrucos;
+export const alternarFavorito = (lista, id) => (lista.includes(id) ? lista.filter((x) => x !== id) : [...lista, id]);
 
 /* ---------- Partidas pasadas ---------- */
 

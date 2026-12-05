@@ -1,7 +1,7 @@
 // Tanteo · tests de los datos guardados y su migración.
 // Uso: node tests/datos.test.js
 
-import { migrarDia, migrarStats, sumarPartida, rachaVigente, rondasConGuardadas, puntoDe, ganadoDe, escapadoDe, porcentajes, extremos, tipoAReforzar, migrarPasadas, recortarPasadas, tramoDe, tramoPasado, migrarTrucos, anotarTruco, DIAS_ARCHIVO } from '../js/datos.js';
+import { migrarDia, migrarStats, sumarPartida, rachaVigente, rondasConGuardadas, puntoDe, ganadoDe, escapadoDe, porcentajes, extremos, tipoAReforzar, migrarPasadas, recortarPasadas, tramoDe, tramoPasado, migrarTrucos, anotarTruco, migrarFavoritos, alternarFavorito, CLAVES, DIAS_ARCHIVO } from '../js/datos.js';
 import { TYPES } from '../js/generadores.js';
 import { crearRondas } from '../js/generadores.js';
 
@@ -113,6 +113,14 @@ ok(sA.jugadas === v1Stats.jugadas + 1 && sA.racha === v1Stats.racha && sA.ultimo
 
 ok(JSON.stringify(migrarTrucos(['a', 'b', 'a', 3])) === '["a","b"]' && migrarTrucos(null).length === 0, 'migrarTrucos');
 ok(anotarTruco(['a'], 'a').length === 1 && anotarTruco(['a'], 'b').length === 2, 'anotarTruco no repite');
+
+/* ---------- Trucos favoritos ---------- */
+
+ok(migrarFavoritos(null).length === 0 && migrarFavoritos('x').length === 0 && JSON.stringify(migrarFavoritos(['a', 'a', 2, 'b'])) === '["a","b"]', 'migrarFavoritos');
+ok(JSON.stringify(alternarFavorito(['a'], 'b')) === '["a","b"]' && JSON.stringify(alternarFavorito(['a', 'b'], 'a')) === '["b"]', 'alternarFavorito pone y quita');
+// Las claves nuevas no pisan las de antes: lo guardado de los jugadores sigue donde estaba.
+ok(CLAVES.dia === 'tanteo.dia' && CLAVES.stats === 'tanteo.stats' && CLAVES.trucos === 'tanteo.trucos' && CLAVES.pasadas === 'tanteo.pasadas', 'claves de siempre');
+ok(new Set(Object.values(CLAVES)).size === Object.keys(CLAVES).length, 'claves repetidas');
 
 /* ---------- Archivo de partidas pasadas ---------- */
 

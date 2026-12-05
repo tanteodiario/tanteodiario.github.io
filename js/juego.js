@@ -23,6 +23,8 @@ import {
   DIAS_ARCHIVO,
   tramoDe,
   tramoPasado,
+  migrarFavoritos,
+  alternarFavorito,
 } from './datos.js';
 import { TRUCOS, trucoDe } from './trucos.js';
 
@@ -58,6 +60,34 @@ function guardar(clave, valor) {
 const leerStats = () => migrarStats(leer(CLAVES.stats, null));
 const leerTrucos = () => migrarTrucos(leer(CLAVES.trucos, []));
 const leerPasadas = () => recortarPasadas(leer(CLAVES.pasadas, {}), numeroDeDia());
+const leerFavoritos = () => migrarFavoritos(leer(CLAVES.favoritos, []));
+
+/* ---------- Fecha forzada (solo para probar) ---------- */
+
+// Para probar un día concreto (p. ej. el Día de pesetas): abre el juego con #fecha-2027-01-03.
+// Solo funciona en local (localhost) o si antes se ha escrito en la consola
+// localStorage.setItem('tanteo.pruebas', 'true'). La partida de prueba no guarda nada.
+function fechaForzada() {
+  const m = /^#fecha-(\d{4})-(\d{2})-(\d{2})$/.exec(location.hash);
+  if (!m) return null;
+  const local = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+  if (!local && leer(CLAVES.pruebas, false) !== true) return null;
+  const f = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(f.getTime()) ? null : f;
+}
+
+/* ---------- Vibración al acertar ---------- */
+
+const puedeVibrar = () => typeof navigator.vibrate === 'function';
+const vibrarActivo = () => leer(CLAVES.vibrar, true) !== false;
+function vibrar() {
+  if (!puedeVibrar() || !vibrarActivo()) return;
+  try {
+    navigator.vibrate(30);
+  } catch {
+    /* hay navegadores que la bloquean: se sigue igual */
+  }
+}
 
 // Al arrancar, los datos del formato antiguo pasan al nuevo (sin perder nada).
 function migrar() {
@@ -73,7 +103,7 @@ function migrar() {
 
 /* ---------- Estado ---------- */
 
-// G: la partida en curso. modo: 'dia' (la de hoy), 'atrasada' (archivo) o 'libre'.
+// G: la partida en curso. modo: 'dia' (la de hoy), 'atrasada' (archivo), 'libre' o 'prueba' (fecha forzada).
 let G = null;
 let vista = 'partida';
 
@@ -87,7 +117,7 @@ const conDia = (g) => g.modo === 'dia' || g.modo === 'atrasada';
 // Partida del día n (la de hoy o una atrasada), retomando lo guardado.
 function partidaDelDia(dia, modo) {
   const guardada = modo === 'dia' ? migrarDia(leer(CLAVES.dia, null)) : null;
-  const pasada = leerPasadas()[dia];
+  const pasada = modo === 'prueba' ? null : leerPasadas()[dia];
   const previa = guardada && guardada.dia === dia ? guardada : pasada && !pasada.sinDetalle ? migrarDia({ v: 2, dia, ...pasada }) : null;
   const nuevas = crearRondas({ diaria: true, dia });
   const g = {
@@ -114,8 +144,9 @@ function empezar(g) {
 }
 
 function iniciarDiaria() {
-  const hoy = new Date();
-  empezar(partidaDelDia(numeroDeDia(hoy), 'dia'));
+  const forzada = fechaForzada();
+  if (forzada) return empezar(partidaDelDia(numeroDeDia(forzada), 'prueba'));
+  empezar(partidaDelDia(numeroDeDia(new Date()), 'dia'));
 }
 
 function iniciarAtrasada(dia) {
@@ -145,7 +176,9 @@ function cabecera() {
   $('#sub').textContent =
     G.modo === 'dia'
       ? `Partida del ${G.fecha}: un día cualquiera, de la mañana a la noche. Echa cuentas a ojo; no hace falta calculadora.`
-      : `Partida atrasada del ${NOMBRE_DIA[diaDeLaSemana(G.dia)]} ${G.fecha}. Cuenta para tus estadísticas, pero no para la racha.`;
+      : G.modo === 'prueba'
+        ? `Prueba: partida del ${NOMBRE_DIA[diaDeLaSemana(G.dia)]} ${G.fecha}, con la fecha forzada. No se guarda nada.`
+        : `Partida atrasada del ${NOMBRE_DIA[diaDeLaSemana(G.dia)]} ${G.fecha}. Cuenta para tus estadísticas, pero no para la racha.`;
   aviso(`<b>${G.lema}.</b>${G.pesetas ? ' Y hoy es <b>Día de pesetas</b>: algunas cuentas son de las de antes (1 € = 166,386 pesetas).' : ''}`);
 }
 
@@ -202,9 +235,11 @@ function dibujar() {
   const respuesta = r.deslizador
     ? htmlDeslizador(r.deslizador)
     : `<div class="opts${r.tri ? ' tri' : ''}">${r.opts.map((o, j) => `<button type="button" class="opt${r.tri ? ' tagopt' : ''}" data-j="${j}">${o}</button>`).join('')}</div>`;
+  // Pregunta del revés con el truco primero: se da el truco del cuaderno y se pide que se aplique.
+  const antes = r.antes ? `<div class="trick previo"><b>Al revés: primero el truco.</b> ${r.antes} <b>Aplícalo:</b></div>` : '';
   const cab = r.hora != null ? `<span class="vh">${G.i + 1} de 8. </span><b class="mono">${hm(r.hora)}</b> · ${r.momento} <span class="tipo">· ${r.name}</span>` : `${G.i + 1} de 8 · ${r.name}`;
   card.innerHTML = `<div class="kind">${cab}</div>
-    <p class="lead">${r.lead}</p>${r.extra || ''}
+    <p class="lead">${r.lead}</p>${r.extra || ''}${antes}
     <h2 class="q" tabindex="-1">${r.q}</h2>
     ${respuesta}
     <div id="fb" aria-live="polite"></div>`;
@@ -227,10 +262,13 @@ function anotar(resultado) {
   G.res[G.i] = { id: r.id, tipo: r.tipo || r.id, name: r.name, stake: r.stake, ...resultado };
   if (G.res.length === 8 && G.res.every(Boolean)) {
     G.terminada = true;
-    const antes = leerStats();
-    const despues = sumarPartida(antes, { res: G.res, diaria: conDia(G), dia: G.dia, racha: G.modo === 'dia' });
-    guardar(CLAVES.stats, despues);
-    G.tramoNuevo = tramoPasado(antes.ahorrado, despues.ahorrado);
+    // La partida de prueba (fecha forzada) no cuenta para nada.
+    if (G.modo !== 'prueba') {
+      const antes = leerStats();
+      const despues = sumarPartida(antes, { res: G.res, diaria: conDia(G), dia: G.dia, racha: G.modo === 'dia' });
+      guardar(CLAVES.stats, despues);
+      G.tramoNuevo = tramoPasado(antes.ahorrado, despues.ahorrado);
+    }
   }
   guardarProgreso();
   barra();
@@ -245,6 +283,7 @@ function responder(j) {
   const punto = ok ? 1 : casi ? 0.5 : 0;
   const gana = Math.round(r.stake * punto * 100) / 100;
   anotar({ ok, punto, gana, j });
+  if (ok) vibrar();
 
   card.querySelectorAll('.opt').forEach((b, k) => {
     b.disabled = true;
@@ -264,6 +303,7 @@ function fijar() {
   const { nivel, factor } = puntuarDeslizador(r.deslizador, x);
   const gana = Math.round(r.stake * factor * 100) / 100;
   anotar({ ok: factor === 1, punto: factor, gana, x });
+  if (factor === 1) vibrar();
   $('#dr').disabled = true;
   $('#fijar').closest('.row').hidden = true;
   const cls = factor === 1 ? 'ok' : factor > 0 ? 'medio' : 'ko';
@@ -299,7 +339,7 @@ function revelar() {
   // El truco pasa al cuaderno.
   const id = trucoDe(r);
   const antes = leerTrucos();
-  const nuevo = !antes.includes(id);
+  const nuevo = !antes.includes(id) && G.modo !== 'prueba';
   if (nuevo) guardar(CLAVES.trucos, anotarTruco(antes, id));
 
   const res = G.res[G.i];
@@ -398,13 +438,14 @@ function final() {
     const k = claseRes(x);
     return `<span aria-label="${k === 'ok' ? 'acierto' : k === 'medio' ? 'medio acierto' : 'fallo'}" class="${k === 'ok' ? 'si' : k === 'medio' ? 'mitad' : 'no'}">${k === 'ok' ? '✓' : k === 'medio' ? '½' : '✗'}</span>`;
   };
-  const titulo = G.modo === 'dia' ? 'Tanteo del ' + G.fecha : G.modo === 'atrasada' ? 'Tanteo atrasado del ' + G.fecha : 'Partida libre';
+  const titulo = G.modo === 'dia' ? 'Tanteo del ' + G.fecha : G.modo === 'atrasada' ? 'Tanteo atrasado del ' + G.fecha : G.modo === 'prueba' ? 'Prueba del ' + G.fecha : 'Partida libre';
   const pasado = G.tramoNuevo || null;
   G.tramoNuevo = null;
 
   card.innerHTML = `<div class="kind">${titulo}</div>
     <div class="big">${eur(ahorrado(G))}</div>
     <p class="lead">ahorrados, con <b>${fmtPuntos(p)} de 8</b> aciertos. Se te escaparon ${eur(escapado(G))}.</p>
+    ${recuerdo()}
     <table class="sum"><caption class="vh">Resumen de la partida</caption>${G.rondas
       .map((r, j) => {
         const x = G.res[j] || { ok: false, stake: r.stake || 0 };
@@ -429,6 +470,16 @@ function final() {
       <div><dt>Racha</dt><dd>${racha}<small> ${racha === 1 ? 'día seguido' : 'días seguidos'}</small></dd></div>
     </dl>`;
   animar();
+}
+
+// «¿Te acuerdas?»: uno de los trucos favoritos del cuaderno, al azar.
+function recuerdo() {
+  const favs = leerFavoritos()
+    .map((id) => TRUCOS.find((t) => t.id === id))
+    .filter(Boolean);
+  if (!favs.length) return '';
+  const t = favs[Math.floor(Math.random() * favs.length)];
+  return `<div class="trick recuerda"><b>¿Te acuerdas?</b> ${t.texto}</div>`;
 }
 
 /* ---------- Vistas: cuaderno, cuentas y archivo ---------- */
@@ -469,18 +520,30 @@ function volver() {
 
 function cuaderno() {
   const vistos = new Set(leerTrucos());
+  const favs = new Set(leerFavoritos());
   const tipos = [...TIPOS_NORMALES, 'pesetas'];
   const n = TRUCOS.filter((t) => vistos.has(t.id)).length;
   card.innerHTML = `<h2 class="q" tabindex="-1">Cuaderno de trucos</h2>
-    <p class="lead"><b>${n} de ${TRUCOS.length}</b> trucos descubiertos. Cada truco que sale en una partida se apunta aquí.</p>
+    <p class="lead"><b>${n} de ${TRUCOS.length}</b> trucos descubiertos. Cada truco que sale en una partida se apunta aquí. Marca con una estrella tus favoritos: al acabar la partida te recordaremos uno.</p>
     <div class="cuaderno">${tipos
       .map((tipo) => {
         const ts = TRUCOS.filter((t) => t.tipo === tipo);
         return `<section><h3>${NOMBRES[tipo]}</h3><ul>${ts
-          .map((t) => (vistos.has(t.id) ? `<li>${t.texto}</li>` : `<li class="oculto"><span aria-hidden="true">???</span><span class="vh">Truco sin descubrir</span></li>`))
+          .map((t) => (vistos.has(t.id) ? `<li>${botonFavorito(t.id, favs.has(t.id))}<span>${t.texto}</span></li>` : `<li class="oculto"><span aria-hidden="true">???</span><span class="vh">Truco sin descubrir</span></li>`))
           .join('')}</ul></section>`;
       })
       .join('')}</div>`;
+}
+
+const botonFavorito = (id, si) =>
+  `<button type="button" class="fav" data-fav="${id}" aria-pressed="${si}" aria-label="Favorito"><span aria-hidden="true">${si ? '★' : '☆'}</span></button>`;
+
+function marcarFavorito(b) {
+  const lista = alternarFavorito(leerFavoritos(), b.dataset.fav);
+  guardar(CLAVES.favoritos, lista);
+  const si = lista.includes(b.dataset.fav);
+  b.setAttribute('aria-pressed', String(si));
+  b.firstElementChild.textContent = si ? '★' : '☆';
 }
 
 function cuentas() {
@@ -637,6 +700,8 @@ card.addEventListener('input', (e) => {
 
 card.addEventListener('click', (e) => {
   const t = e.target;
+  const fv = t.closest('[data-fav]');
+  if (fv) return marcarFavorito(fv);
   const po = t.closest('.popt');
   if (po) return responderPaso(Number(po.dataset.p));
   const o = t.closest('.opt');
@@ -666,8 +731,24 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && vista === 'partida' && G && G.modo === 'dia' && G.terminada && numeroDeDia() !== G.dia) iniciarDiaria();
 });
 
+// Vibrar al acertar: el interruptor del pie solo se enseña si el móvil puede vibrar.
+if (puedeVibrar()) {
+  const v = $('#vibrar');
+  v.checked = vibrarActivo();
+  v.addEventListener('change', () => guardar(CLAVES.vibrar, v.checked));
+  $('#ajuste-vibrar').hidden = false;
+}
+
+// Fecha forzada para probar: al cambiarla en la barra de direcciones, se recarga la partida.
+window.addEventListener('hashchange', () => {
+  if (fechaForzada() || (G && G.modo === 'prueba')) {
+    vista = 'partida';
+    iniciarDiaria();
+  }
+});
+
 migrar();
-if (leer(CLAVES.bienvenida, false)) iniciarDiaria();
+if (leer(CLAVES.bienvenida, false) || fechaForzada()) iniciarDiaria();
 else bienvenida();
 
 if ('serviceWorker' in navigator) {
