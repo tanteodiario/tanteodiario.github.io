@@ -160,17 +160,34 @@ main {
   margin: 18px 0 10px;
 }
 
-#rail span {
+/* Línea de tiempo de «Un día cualquiera»: el tramo y su hora debajo. */
+#rail .tl {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+#rail .seg {
+  align-self: stretch;
   height: 10px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--ink) 18%, transparent);
   transition: background-color 0.25s;
 }
 
-#rail .cur { background: var(--ink); }
-#rail .ok { background: var(--blue); }
-#rail .ko { background: var(--red); }
-#rail .medio { background: linear-gradient(90deg, var(--blue) 50%, color-mix(in srgb, var(--ink) 18%, transparent) 50%); }
+#rail small {
+  font: 500 11px/1 'IBM Plex Mono', ui-monospace, monospace;
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+#rail .cur .seg { background: var(--ink); }
+#rail .cur small { color: var(--ink); font-weight: 600; }
+#rail .ok .seg { background: var(--blue); }
+#rail .ko .seg { background: var(--red); }
+#rail .medio .seg { background: linear-gradient(90deg, var(--blue) 50%, color-mix(in srgb, var(--ink) 18%, transparent) 50%); }
 
 #score {
   display: flex;
@@ -218,6 +235,16 @@ main {
   font-weight: 600;
   color: var(--red);
   margin-bottom: 6px;
+}
+
+.kind .tipo {
+  color: var(--mut);
+  font-weight: 500;
+}
+
+.sum .hora {
+  color: var(--mut);
+  font-size: 0.875em;
 }
 
 .lead {

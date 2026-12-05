@@ -2,7 +2,7 @@
 // Estado de la partida, interfaz, puntuación, guardado y compartir.
 
 import { crearRondas, puntuarDeslizador, textoDeslizador, TYPES, TIPO_PESETAS, LEMA_DIA } from './generadores.js';
-import { eur, fmt, pick, rngDe, numeroDeDia, fechaLargaDeDia, esDiaDePesetas, diaDeLaSemana, NOMBRE_DIA, mayus } from './azar.js';
+import { eur, fmt, hm, pick, rngDe, numeroDeDia, fechaLargaDeDia, esDiaDePesetas, diaDeLaSemana, NOMBRE_DIA, mayus } from './azar.js';
 import {
   CLAVES,
   migrarDia,
@@ -138,13 +138,13 @@ function iniciarLibre() {
 
 function cabecera() {
   if (G.modo === 'libre') {
-    $('#sub').textContent = 'Partida libre: ocho situaciones nuevas, en otro orden.';
+    $('#sub').textContent = 'Partida libre: otro día cualquiera, con ocho situaciones nuevas.';
     aviso(G.refuerzo ? `Esta partida insiste en tu punto flojo: dos situaciones de <b>${NOMBRES[G.refuerzo]}</b>.` : '');
     return;
   }
   $('#sub').textContent =
     G.modo === 'dia'
-      ? `Partida del ${G.fecha}: ocho situaciones del día a día. Echa cuentas a ojo; no hace falta calculadora.`
+      ? `Partida del ${G.fecha}: un día cualquiera, de la mañana a la noche. Echa cuentas a ojo; no hace falta calculadora.`
       : `Partida atrasada del ${NOMBRE_DIA[diaDeLaSemana(G.dia)]} ${G.fecha}. Cuenta para tus estadísticas, pero no para la racha.`;
   aviso(`<b>${G.lema}.</b>${G.pesetas ? ' Y hoy es <b>Día de pesetas</b>: algunas cuentas son de las de antes (1 € = 166,386 pesetas).' : ''}`);
 }
@@ -168,9 +168,14 @@ function aviso(html) {
 
 const claseRes = (r) => (puntoDe(r) === 1 ? 'ok' : puntoDe(r) > 0 ? 'medio' : 'ko');
 
+// Línea de tiempo del día: un tramo por situación, con su hora debajo.
+// (Las rondas de partidas guardadas con una versión anterior no traen hora.)
 function barra() {
   $('#rail').innerHTML = G.rondas
-    .map((_, j) => `<span class="${G.res[j] ? claseRes(G.res[j]) : j === G.i && !G.terminada ? 'cur' : ''}"></span>`)
+    .map((r, j) => {
+      const cls = G.res[j] ? claseRes(G.res[j]) : j === G.i && !G.terminada ? 'cur' : '';
+      return `<span class="tl${cls ? ' ' + cls : ''}"><span class="seg"></span><small>${r.hora != null ? hm(r.hora) : ''}</small></span>`;
+    })
     .join('');
   $('#score').innerHTML = `<span>Ahorrado: <b>${eur(ahorrado(G))}</b></span><span>Se te escapa: <b>${eur(escapado(G))}</b></span>`;
   $('#rail').hidden = $('#score').hidden = false;
@@ -197,7 +202,8 @@ function dibujar() {
   const respuesta = r.deslizador
     ? htmlDeslizador(r.deslizador)
     : `<div class="opts${r.tri ? ' tri' : ''}">${r.opts.map((o, j) => `<button type="button" class="opt${r.tri ? ' tagopt' : ''}" data-j="${j}">${o}</button>`).join('')}</div>`;
-  card.innerHTML = `<div class="kind">${G.i + 1} de 8 · ${r.name}</div>
+  const cab = r.hora != null ? `<span class="vh">${G.i + 1} de 8. </span><b class="mono">${hm(r.hora)}</b> · ${r.momento} <span class="tipo">· ${r.name}</span>` : `${G.i + 1} de 8 · ${r.name}`;
+  card.innerHTML = `<div class="kind">${cab}</div>
     <p class="lead">${r.lead}</p>${r.extra || ''}
     <h2 class="q" tabindex="-1">${r.q}</h2>
     ${respuesta}
@@ -403,7 +409,7 @@ function final() {
       .map((r, j) => {
         const x = G.res[j] || { ok: false, stake: r.stake || 0 };
         const g = ganadoDe(x);
-        return `<tr><td>${marca(x)} ${x.name || r.name}</td><td>${g > 0 ? '+' + eur(g) : '−' + eur(x.stake)}</td></tr>`;
+        return `<tr><td>${marca(x)} ${r.hora != null ? `<span class="mono hora">${hm(r.hora)}</span> ` : ''}${x.name || r.name}</td><td>${g > 0 ? '+' + eur(g) : '−' + eur(x.stake)}</td></tr>`;
       })
       .join('')}</table>
     <div class="row">

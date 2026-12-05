@@ -8,6 +8,7 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 
 - Cada partida tiene **8 situaciones** de 8 tipos distintos, elegidos entre 13.
 - La **partida del día** es igual para todo el mundo en la misma fecha. Los tipos rotan: ninguno se queda fuera más de dos días seguidos.
+- **Un día cualquiera**: las 8 situaciones son un mismo día, de la mañana a la noche. Cada tipo tiene su franja (el autobús al salir de casa, el súper a mediodía, el gimnasio por la tarde, la cena con amigos por la noche…, ver `MOMENTOS` en `js/generadores.js`) y una hora sorteada dentro de ella. Arriba, una línea de tiempo con la hora de cada situación; en las de horas, «ahora» y la salida del tren cuadran con ella.
 - El **primer domingo de cada mes es «Día de pesetas»**: 2 o 3 situaciones van en pesetas (1 € = 166,386 pta).
 - Al terminarla puedes jugar **partidas libres**, con situaciones y orden al azar.
 - Si aciertas, lo que había en juego se suma a **«Ahorrado»**. Si fallas, va a **«Se te escapa»**.

@@ -504,8 +504,10 @@ export const franjaAutobus = (d) => (d >= 5 ? 'sobra' : d >= 0 ? 'justo' : 'falt
 
 function llegoAutobus(R, op) {
   const { dificil } = nivel(op);
-  const hh = ri(R, 7, 20);
-  const mm = ri(R, 35, 54);
+  let hh = ri(R, 7, 20);
+  let mm = ri(R, 35, 54);
+  // En «Un día cualquiera», «Ahora» es la hora de la línea de tiempo.
+  if (op.hora != null) [hh, mm] = [Math.floor(op.hora / 60), op.hora % 60];
   const now = hh * 60 + mm;
   const w = ri(R, 10, 22);
   const c = ri(R, 4, 10);
@@ -548,7 +550,10 @@ function llegoTren(R, op) {
     M = pick(R, segun(nv, [45], [25, 35, 40, 45, 50, 55], [35, 40, 50, 55]));
   } while (mm + M <= 60);
   const quien = pick(R, ['Tu hermana', 'Tu padre', 'Una amiga']);
-  const dep = ri(R, 7, 17) * 60 + mm;
+  // En «Un día cualquiera», el tren sale en la hora de la línea de tiempo (los minutos, de la lista).
+  const hDep = ri(R, 7, 17);
+  let dep = (op.hora != null ? Math.floor(op.hora / 60) : hDep) * 60 + mm;
+  if (op.hora != null && dep < op.hora) dep += 60; // el tren sale después de «ahora»
   const H = nv.facil ? ri(R, 1, 2) : nv.dificil ? ri(R, 2, 4) : ri(R, 1, 4);
   const dur = H * 60 + M;
   const arr = dep + dur;
@@ -849,6 +854,31 @@ export function acotarEnJuego(r) {
   return { ...r, stake, motivo };
 }
 
+// «Un día cualquiera»: las 8 situaciones son un mismo día, de la mañana a la noche.
+// Cada tipo tiene su franja horaria [desde, hasta) en minutos y una frase de dónde estás.
+// La hora exacta se sortea cada partida dentro de la franja, de 5 en 5 minutos.
+export const MOMENTOS = {
+  llego: [450, 510, 'Al salir de casa'],
+  apuestas: [520, 570, 'Al pasar por el quiosco'],
+  chollo: [600, 690, 'A media mañana, de compras'],
+  barato: [720, 770, 'En el súper'],
+  etiquetas: [725, 775, 'En el súper, mirando etiquetas'],
+  cubero: [780, 800, 'En la cola de la caja'],
+  ticket: [805, 830, 'Al salir del súper'],
+  pesetas: [990, 1050, 'Merendando con tu abuela'],
+  pena: [1050, 1110, 'Por la tarde, haciendo recados'],
+  cuota: [1110, 1170, 'A última hora de la tarde'],
+  seis: [1170, 1230, 'En la cocina, antes de cenar'],
+  escote: [1290, 1350, 'Por la noche, con amigos'],
+  factura: [1335, 1380, 'Ya en casa, por la noche'],
+  viajar: [1370, 1410, 'En el sofá, pensando en las vacaciones'],
+};
+
+export function horaDe(tipo, semilla) {
+  const [desde, hasta] = MOMENTOS[tipo];
+  return desde + Math.floor(rngDe(semilla)() * ((hasta - desde) / 5)) * 5;
+}
+
 // Las rondas de una partida. Cada una usa su propia semilla derivada.
 // Las de pesetas se llaman «pesetas-1», «pesetas-2»…, todas del tipo «pesetas»;
 // la segunda del tipo a reforzar, «id~2».
@@ -859,13 +889,17 @@ export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad 
   const candidatos = ids.filter((id) => CON_DESLIZADOR.includes(id));
   const desl = shuf(rngDe(base + '-deslizador'), candidatos).slice(0, DESLIZADORES_POR_PARTIDA);
   const variantesPta = shuf(rngDe(base + '-pesetas'), [0, 1, 2]);
-  return ids.map((id) => {
-    if (id.startsWith('pesetas-')) {
+  const rondas = ids.map((id) => {
+    const tipo = id.startsWith('pesetas-') ? 'pesetas' : id.split('~')[0];
+    const hora = horaDe(tipo, base + '-hora-' + id);
+    const momento = MOMENTOS[tipo][2];
+    if (tipo === 'pesetas') {
       const k = Number(id.slice(8)) - 1;
-      return acotarEnJuego({ id, tipo: 'pesetas', name: TIPO_PESETAS[1], ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k], dificultad: dif }) });
+      return acotarEnJuego({ id, tipo, name: TIPO_PESETAS[1], hora, momento, ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k], dificultad: dif }) });
     }
-    const tipo = id.split('~')[0];
     const [, name, g] = POR_ID[tipo];
-    return acotarEnJuego({ id, tipo, name, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones', dificultad: dif }) });
+    return acotarEnJuego({ id, tipo, name, hora, momento, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones', dificultad: dif, hora }) });
   });
+  // De la mañana a la noche (sort es estable: a igual hora, el orden sorteado).
+  return rondas.sort((a, b) => a.hora - b.hora);
 }

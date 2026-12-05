@@ -3,7 +3,7 @@
 // Genera miles de situaciones por tipo y comprueba que son correctas,
 // recalculando la respuesta buena a partir de los números de cada partida.
 
-import { TYPES, crearRondas, EN_JUEGO, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
+import { TYPES, crearRondas, EN_JUEGO, MOMENTOS, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
 import { TRUCOS, trucoDe } from '../js/trucos.js';
 import { gPesetas, gTicket } from '../js/mas-situaciones.js';
 import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana } from '../js/azar.js';
@@ -496,6 +496,20 @@ ok(textoDeslizador('hora', 545).leer === 'las 9:05', 'deslizador: aria-valuetext
 
 /* ---------- 3. Partidas completas ---------- */
 
+// «Un día cualquiera»: de la mañana a la noche, cada situación en su franja,
+// y en las de horas, «ahora» o la salida del tren cuadran con la línea de tiempo.
+function comprobarDia(rondas, ctx) {
+  rondas.forEach((r, k) => {
+    const [desde, hasta, frase] = MOMENTOS[r.tipo] || [];
+    ok(r.hora >= desde && r.hora < hasta && r.hora % 5 === 0, 'día: hora fuera de su franja', { ...ctx, id: r.id, hora: r.hora });
+    ok(r.momento === frase, 'día: falta la frase del momento', { ...ctx, id: r.id });
+    if (k) ok(rondas[k - 1].hora <= r.hora, 'día: no va de la mañana a la noche', { ...ctx, horas: rondas.map((x) => x.hora) });
+    const v = r.datos.variante;
+    if (v === 'autobus') ok(r.datos.now === r.hora, 'día: el autobús no va a la hora de la línea de tiempo', { ...ctx, now: r.datos.now, hora: r.hora });
+    if (v === 'tren' || v === 'tren-desl') ok(r.datos.dep >= r.hora && r.datos.dep < r.hora + 60, 'día: el tren no sale poco después de la hora de la línea de tiempo', { ...ctx, dep: r.datos.dep, hora: r.hora });
+  });
+}
+
 // Un año entero de partidas del día (y unos cuantos días más).
 const D0 = numeroDeDia(new Date(2026, 0, 1));
 const fuera = Object.fromEntries(TYPES.map((t) => [t[0], 0]));
@@ -508,7 +522,9 @@ for (let dia = D0 - 30; dia < D0 + 400; dia++) {
   ok(new Set(ids).size === 8, 'partida: ids repetidos', { dia, ids });
   ok(new Set(normales).size === normales.length, 'partida: un tipo se repite', { dia, ids });
   ok(JSON.stringify(a) === JSON.stringify(crearRondas({ diaria: true, dia })), 'partida del día: no es la misma para todos', { dia });
-  ok(JSON.stringify(tiposDelDia(dia)) === JSON.stringify(ids), 'partida del día: tiposDelDia no coincide', { dia });
+  ok(JSON.stringify(tiposDelDia(dia).slice().sort()) === JSON.stringify(ids.slice().sort()), 'partida del día: tiposDelDia no coincide', { dia });
+  comprobarDia(a, { dia });
+  for (const r of a) comprobar(r, r.tipo, 'dia-' + dia); // con la hora del día puesta
   ok(a.filter((r) => r.deslizador).length === 2, 'partida: no tiene 2 deslizadores', { dia, ids });
   for (const r of a) {
     ok(r.stake >= EN_JUEGO.min && r.stake <= EN_JUEGO.max, 'partida: lo que hay en juego se sale del tramo', { dia, id: r.id, stake: r.stake });
@@ -552,6 +568,7 @@ for (let k = 0; k < 300; k++) {
   ok(r.length === 8 && new Set(r.map((x) => x.id)).size === 8, 'partida libre: tipos repetidos', { k });
   ok(r.filter((x) => x.deslizador).length === 2, 'partida libre: no tiene 2 deslizadores', { k });
   ok(!r.some((x) => x.tipo === 'pesetas'), 'partida libre: con pesetas', { k });
+  comprobarDia(r, { k });
   ordenes.add(r.map((x) => x.id).join(','));
   const ref = TYPES[k % TYPES.length][0];
   const rr = crearRondas({ diaria: false, semilla: 'libre-ref-' + k, refuerzo: ref });
