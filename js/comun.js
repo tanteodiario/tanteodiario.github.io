@@ -86,7 +86,20 @@ const reservaDe = (b) => (Number.isInteger(b) ? [Math.round(b * 1.5), Math.round
 export const RANGO_TRAMPAS = [0.5, 3];
 export const dentroDe = (x, buena, rango = RANGO_TRAMPAS) => !rango || (x >= buena * rango[0] - 1e-9 && x <= buena * rango[1] + 1e-9);
 
-export function opciones(R, buena, otras, f, reserva = reservaDe(buena), rango = RANGO_TRAMPAS) {
+// Dos opciones nunca están a menos de un 20 % una de otra (la mayor, al menos 1,2 veces la menor):
+// si no, se acierta o se falla por redondeo. El 0 («Nada…») siempre está lejos.
+// `separadas` cambia la regla donde un cociente no tiene sentido (horas del reloj, grados).
+export const SEPARACION = 1.2;
+export const separadasPorCociente = (a, b) => {
+  const [p, q] = [Math.abs(a), Math.abs(b)].sort((x, y) => x - y);
+  return p === 0 ? q > 0 : q / p >= SEPARACION - 1e-9;
+};
+
+// En las horas del reloj, la separación se mide sobre el tiempo que se calcula: los minutos desde
+// `ref` (o hasta `ref`, contando hacia atrás, con signo −1).
+export const separadasDesde = (ref, signo = 1) => (a, b) => separadasPorCociente((a - ref) * signo, (b - ref) * signo);
+
+export function opciones(R, buena, otras, f, reserva = reservaDe(buena), rango = RANGO_TRAMPAS, separadas = separadasPorCociente) {
   const vistos = new Set([f(buena)]);
   const debajo = [];
   const encima = [];
@@ -94,18 +107,24 @@ export function opciones(R, buena, otras, f, reserva = reservaDe(buena), rango =
   for (const [x, propia] of candidatas) {
     if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || (x === 0 && !propia)) continue;
     if (x !== 0 && !dentroDe(x, buena, rango)) continue;
+    if (!separadas(x, buena)) continue;
     const t = f(x);
     if (vistos.has(t)) continue;
     vistos.add(t);
     (x < buena ? debajo : encima).push(x);
   }
+  // Dos trampas del mismo lado: la primera y la siguiente que esté lejos de ella.
+  const dos = (lista) => {
+    const j = lista.findIndex((x, k) => k > 0 && separadas(x, lista[0]));
+    return j > 0 ? [lista[0], lista[j]] : null;
+  };
   const puestos = [];
-  if (encima.length >= 2) puestos.push(0);
+  if (dos(encima)) puestos.push(0);
   if (debajo.length && encima.length) puestos.push(1);
-  if (debajo.length >= 2) puestos.push(2);
+  if (dos(debajo)) puestos.push(2);
   if (!puestos.length) throw new Error('opciones: faltan trampas para ' + f(buena));
   const puesto = pick(R, puestos);
-  const trampas = puesto === 0 ? encima.slice(0, 2) : puesto === 1 ? [debajo[0], encima[0]] : debajo.slice(0, 2);
+  const trampas = puesto === 0 ? dos(encima) : puesto === 1 ? [debajo[0], encima[0]] : dos(debajo);
   const vals = [buena, ...trampas];
   return mezclar(R, vals.map(f), vals, 0);
 }
@@ -115,7 +134,7 @@ export function opciones(R, buena, otras, f, reserva = reservaDe(buena), rango =
 export const medioDe = (r, mejor) => (r.valores[r.ok] === 'igual' && mejor ? r.valores.indexOf(mejor) : -1);
 
 // Un paso de la ayuda: una pregunta con sus opciones (como las de arriba) y su explicación.
-export const paso = (R, q, buena, otras, f, exp, reserva, rango) => ({ q, ...opciones(R, buena, otras, f, reserva, rango), exp });
+export const paso = (R, q, buena, otras, f, exp, reserva, rango, separadas) => ({ q, ...opciones(R, buena, otras, f, reserva, rango, separadas), exp });
 
 // El último paso repite la pregunta de la situación, ya con las cuentas hechas.
 export const pasoFinal = (q, r, exp) => ({ q, opts: r.opts, valores: r.valores, ok: r.ok, exp });

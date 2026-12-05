@@ -4,7 +4,7 @@
 // Devuelven lo mismo que los de generadores.js (ver la cabecera de ese archivo).
 
 import { ri, pick, shuf, r2, fmt, eur, fN, miles, NBSP } from './azar.js';
-import { ABC, mezclar, hastaQue, franjas, opciones, paso, pasoFinal, nivel, segun, segunGrupo, sinUsar, PRODUCTOS_SUPER } from './comun.js';
+import { ABC, mezclar, hastaQue, franjas, opciones, separadasPorCociente, paso, pasoFinal, nivel, segun, segunGrupo, sinUsar, PRODUCTOS_SUPER } from './comun.js';
 
 const W = NBSP + 'W';
 const G_ = NBSP + 'g';
@@ -42,14 +42,21 @@ export const franjaTicket = (err) => (Math.abs(err) < 0.005 ? 'bien' : err > 0 ?
 export function gTicket(R, op = {}) {
   const { d, facil, dificil } = nivel(op);
   // Primero, la respuesta: las tres por igual (los domingos, menos tickets bien).
-  // Luego, un error que lleve a ella. Fácil: errores a la vista (una línea repetida, una oferta
-  // que falta o que sale dos veces) y sin descuentos. Difícil: más descuentos mal y totales que no cuadran.
+  // Luego, un error de los que pasan de verdad, que lleve a ella:
+  //   doble       una línea cobrada dos veces (de más: el precio de ese producto);
+  //   3x2         el 3x2 no se descuenta (de más: una unidad);
+  //   sindto      el descuento de un producto no aparece (de más: ese descuento);
+  //   promodoble  el 3x2 se descuenta dos veces (de menos: una unidad);
+  //   descuento   un descuento mal calculado, 10 puntos de menos o de más;
+  //   total       el total no cuadra con las líneas por una cantidad nada redonda (1,37 €).
+  // Fácil: errores a la vista (una línea repetida, una oferta que falta o que sale dos veces) y sin
+  // descuentos. Difícil: más descuentos mal y totales que no cuadran.
   const banda = pick(R, dificil ? ['bien', 'mas', 'mas', 'menos', 'menos'] : ['bien', 'mas', 'menos']);
   const error =
     banda === 'bien'
       ? 'bien'
       : banda === 'mas'
-        ? pick(R, facil ? ['doble', '3x2'] : dificil ? ['doble', '3x2', 'descuento', 'total', 'total'] : ['doble', '3x2', 'descuento', 'total'])
+        ? pick(R, facil ? ['doble', '3x2'] : dificil ? ['doble', '3x2', 'sindto', 'descuento', 'total'] : ['doble', '3x2', 'sindto', 'descuento', 'total'])
         : pick(R, facil ? ['promodoble'] : dificil ? ['promodoble', 'descuento', 'descuento', 'total', 'total'] : ['promodoble', 'descuento', 'total']);
   const signo = banda === 'menos' ? -1 : 1;
   const tienda = pick(R, segunGrupo(op, TIENDAS[0], TIENDAS[1]));
@@ -61,7 +68,7 @@ export function gTicket(R, op = {}) {
     const baratos = prods.filter((p) => p.u < 3);
     const caros = prods.filter((p) => p.u >= 4);
     const con3x2 = error === '3x2' || error === 'promodoble' || (baratos.length && R() < 0.4);
-    const conDto = error === 'descuento' || (!facil && caros.length && R() < (dificil ? 0.7 : 0.4));
+    const conDto = error === 'descuento' || error === 'sindto' || (!facil && caros.length && R() < (dificil ? 0.7 : 0.4));
     if ((con3x2 && !baratos.length) || (conDto && !caros.length)) return null;
     const p3 = con3x2 ? pick(R, baratos) : null;
     if (p3) p3.q = 3;
@@ -76,9 +83,10 @@ export function gTicket(R, op = {}) {
     const lineas = [];
     for (const p of prods) {
       // La oferta viene en la propia línea: si falta su descuento, se puede ver.
-      lineas.push({ n: p.q > 1 ? `${p.q} × ${p.n}${p.promo ? ' 3x2' : ''}` : p.n, imp: r2(p.q * p.u), tipo: 'prod' });
+      // También el descuento: «Lomo de cerdo −25 %», y en la línea siguiente lo que se descuenta.
+      lineas.push({ n: p.q > 1 ? `${p.q} × ${p.n}${p.promo ? ' 3x2' : ''}` : p.dto ? `${p.n} −${p.dto}${NBSP}%` : p.n, imp: r2(p.q * p.u), tipo: 'prod' });
       if (p.promo && error !== '3x2') lineas.push({ n: `Promo 3x2 ${p.n.toLowerCase()}`, imp: -p.u, tipo: 'promo' });
-      if (p.dto) {
+      if (p.dto && error !== 'sindto') {
         const bueno = r2((p.u * p.dto) / 100);
         let impreso = bueno;
         // Un descuento de más te cobra de menos, y al revés.
@@ -105,7 +113,10 @@ export function gTicket(R, op = {}) {
     if (lineas.length < 6 || lineas.length > (facil ? 7 : 9)) return null;
 
     const suma = r2(lineas.reduce((s, l) => s + l.imp, 0));
-    const delta = error === 'total' ? signo * pick(R, [1, 1.5, 2, 2.5, 3]) : 0;
+    // Un total que no cuadra por una cantidad cualquiera (nunca 1,00 ni 1,50 ni 1,30).
+    const centimos = ri(R, 55, 349);
+    if (error === 'total' && centimos % 10 === 0) return null;
+    const delta = error === 'total' ? (signo * centimos) / 100 : 0;
     const total = r2(suma + delta);
     const debido = r2(prods.reduce((s, p) => s + p.q * p.u - (p.promo ? p.u : 0) - (p.dto ? r2((p.u * p.dto) / 100) : 0), 0));
     const err = r2(total - debido);
@@ -124,11 +135,12 @@ export function gTicket(R, op = {}) {
 
   const dup = error === 'doble' || error === 'promodoble' ? lineas.find((l, k) => lineas.findIndex((m) => m.n === l.n) !== k) : null;
   const exp = {
-    bien: `Las líneas suman ${eur(suma)} y el total cuadra. ${p3 || pd ? 'Las ofertas están bien aplicadas.' : 'No hay nada repetido.'} <b>Está bien.</b>`,
+    bien: `Las líneas suman ${eur(suma)} y el total cuadra. ${p3 && pd ? 'Las ofertas están bien aplicadas.' : p3 || pd ? 'La oferta está bien aplicada.' : 'No hay nada repetido.'} <b>Está bien.</b>`,
     doble: dup ? `«${dup.n}» aparece dos veces y solo has cogido una: <b>${eur(err)} de más</b>.` : '',
     promodoble: dup ? `La línea «${dup.n}» sale dos veces: te descuentan una unidad de más y pagas <b>${eur(Math.abs(err))} de menos</b>. Esta vez el error es a tu favor, pero también es un error.` : '',
     '3x2': p3 ? `Llevas 3 «${p3.n}» con 3x2, pero no aparece el descuento: te cobran una de más, <b>${eur(err)}</b>.` : '',
-    descuento: pd ? `El ${pct}${NBSP}% de ${eur(pd.u)} son ${eur((pd.u * pct) / 100)}, pero el ticket descuenta otra cosa: te han cobrado <b>${eur(Math.abs(err))} de ${err > 0 ? 'más' : 'menos'}</b>.` : '',
+    sindto: pd ? `«${pd.n}» lleva un ${pct}${NBSP}% de descuento, pero la línea del descuento no aparece: te cobran <b>${eur(err)} de más</b>, el ${pct}${NBSP}% de ${eur(pd.u)}.` : '',
+    descuento: pd ? `El ${pct}${NBSP}% de ${eur(pd.u)} son ${eur((pd.u * pct) / 100)}, pero el ticket descuenta ${eur(-(lineas.find((l) => l.tipo === 'dto') || { imp: 0 }).imp)}: te han cobrado <b>${eur(Math.abs(err))} de ${err > 0 ? 'más' : 'menos'}</b>.` : '',
     total: `Las líneas suman ${eur(suma)}, pero el total dice ${eur(total)}: <b>${eur(Math.abs(err))} de ${err > 0 ? 'más' : 'menos'}</b>.`,
   }[error];
 
@@ -142,6 +154,8 @@ export function gTicket(R, op = {}) {
     paso1 = { q: '¿Hay alguna línea repetida?', ...mezclar(R, nombres, nombres, 0), exp: `«${dup.n}» sale dos veces: el 3x2 se descuenta dos veces.` };
   } else if (error === '3x2') {
     paso1 = paso(R, `${p3.n} a ${eur(p3.u)} con 3x2: ¿cuánto deberías pagar por las 3?`, 2 * p3.u, [3 * p3.u, p3.u], eur, `Con 3x2 pagas 2: 2 × ${eur(p3.u)} = ${eur(2 * p3.u)}.`);
+  } else if (error === 'sindto') {
+    paso1 = paso(R, `${pd.n} a ${eur(pd.u)} con un ${pct}${NBSP}% de descuento: ¿cuánto te tienen que descontar?`, r2((pd.u * pct) / 100), [(pd.u * pct) / 50, (pd.u * (pct + 10)) / 100, (pd.u * pct) / 200], eur, `El 10${NBSP}% de ${eur(pd.u)} es ${eur(pd.u / 10)}; el ${pct}${NBSP}%, ${eur((pd.u * pct) / 100)}. En el ticket no aparece.`);
   } else if (error === 'descuento') {
     paso1 = paso(R, `¿Cuánto es el ${pct}${NBSP}% de ${eur(pd.u)}?`, r2((pd.u * pct) / 100), [-lineas.find((l) => l.tipo === 'dto').imp, (pd.u * pct) / 50], eur, `El 10${NBSP}% de ${eur(pd.u)} es ${eur(pd.u / 10)}; el ${pct}${NBSP}%, ${eur((pd.u * pct) / 100)}.`);
   } else {
@@ -149,7 +163,8 @@ export function gTicket(R, op = {}) {
   }
 
   return {
-    lead: 'Repasas el ticket antes de irte. Has cogido una unidad de cada cosa, salvo donde pone «3 ×». Las ofertas se descuentan en una línea aparte.',
+    // Solo se explica lo que sale en este ticket.
+    lead: `Repasas el ticket antes de irte. Has cogido una unidad de cada cosa${p3 ? ', salvo donde pone «3 ×»' : ''}.${p3 && pd ? ' Las ofertas se descuentan en una línea aparte.' : p3 || pd ? ' La oferta se descuenta en una línea aparte.' : ''}`,
     extra: ticket,
     q: '¿Te han cobrado bien?',
     ...r,
@@ -264,7 +279,7 @@ function facturaEspera(R, op) {
         ['Un cargador enchufado sin el móvil', 0.5, 'cargador'],
         ['La tele en espera', 1, 'tele'],
         ['El descodificador en espera', 5, 'descodificador'],
-        ['El router, que no se apaga nunca', 8, 'router'],
+        ['El router, que no se apaga nunca,', 8, 'router'],
       ],
       (x) => x[2],
       op.evitar,
@@ -349,7 +364,7 @@ function viajeMoneda(R, op) {
   const local = (x) => `${miles(x, Number.isInteger(x) ? 0 : 2)}${NBSP}${mo.s}`;
   const m = opciones(R, v, [pr * tasa, pr, v * 1.6, v * 0.6], eur);
   return {
-    lead: `Estás en ${mo.sitio}. El cambio está a <b class="mono">1${NBSP}€ = ${fN(tasa)}${NBSP}${mo.s}</b>, y ${cosa} cuesta <b class="mono">${local(pr)}</b>.`,
+    lead: `Preparas un viaje a ${mo.sitio}. El cambio está a <b class="mono">1${NBSP}€ = ${fN(tasa)}${NBSP}${mo.s}</b>, y allí ${cosa} cuesta <b class="mono">${local(pr)}</b>.`,
     q: '¿Cuánto es en euros, más o menos?',
     opts: m.opts,
     valores: m.valores,
@@ -379,7 +394,8 @@ function viajeGrados(R, op) {
   // Los grados no empiezan en cero de verdad: en vez de «entre la mitad y el triple», trampas
   // a entre 6 y 25 grados de la buena.
   const lejos = (xs) => xs.filter((x) => Math.abs(x - C) >= 6 && Math.abs(x - C) <= 25);
-  const m = opciones(R, C, lejos([F - 32, F, C + 12, C - 10]), gr, lejos([C / 2, C - 15, C + 18, C + 8, C - 8]), null);
+  // Separadas entre sí también por 6 grados como poco (un cociente no sirve: 0 °C no es «nada»).
+  const m = opciones(R, C, lejos([F - 32, F, C + 12, C - 10]), gr, lejos([C / 2, C - 15, C + 18, C + 8, C - 8]), null, (a, b) => Math.abs(Math.round(a) - Math.round(b)) >= 6);
   return {
     lead: `En la previsión del tiempo de tu viaje pone <b class="mono">${F}${NBSP}°F</b>.`,
     q: '¿Qué temperatura es, más o menos?',
@@ -405,7 +421,7 @@ function viajeMillas(R, op) {
   const f = (x) => `unos ${Math.round(x)}${NBSP}km`;
   const m = opciones(R, km, [mi, mi / 1.6, mi * 3, mi * 2.2], f);
   return {
-    lead: `Vas en coche por Inglaterra. Un cartel dice que faltan <b class="mono">${mi} millas</b> para llegar.`,
+    lead: `Miras la ruta de tu viaje por Inglaterra: del aeropuerto al hotel hay <b class="mono">${mi} millas</b>.`,
     q: '¿Cuántos kilómetros son?',
     opts: m.opts,
     valores: m.valores,
@@ -429,7 +445,7 @@ function viajePulgadas(R, op) {
   const f = (x) => `unos ${Math.round(x)}${NBSP}cm`;
   const m = opciones(R, cm, [pu, pu * 2, pu * 4, pu * 3.2], f);
   return {
-    lead: `En una tienda de Nueva York, una tele anuncia <b class="mono">${pu} pulgadas</b> de diagonal.`,
+    lead: `En la web de una tienda de Nueva York, una tele anuncia <b class="mono">${pu} pulgadas</b> de diagonal.`,
     q: '¿Cuánto mide la diagonal en centímetros?',
     opts: m.opts,
     valores: m.valores,
@@ -455,7 +471,7 @@ function viajeEquipaje(R, op) {
   // Trampas: no convertir, dividir entre 3; y, de reserva, por arriba y por abajo.
   const m = opciones(R, kg, [lb, lb / 3], f, [kg * 1.5, kg / 1.5]);
   return {
-    lead: `En el aeropuerto de Nueva York, la báscula marca tu maleta en libras: <b class="mono">${lb} lb</b>.`,
+    lead: `Haces la maleta para Nueva York y la pesas con una báscula de equipaje que marca en libras: <b class="mono">${lb} lb</b>.`,
     q: '¿Cuántos kilos son, más o menos?',
     opts: m.opts,
     valores: m.valores,
@@ -480,8 +496,8 @@ function viajeMph(R, op) {
   // Trampas: no convertir, multiplicar por 2,2 (el de las libras) o por 3.
   const m = opciones(R, kmh, [mph, mph * 2.2, mph * 3], f);
   return {
-    lead: `Conduces por una autopista de Estados Unidos. El límite es de <b class="mono">${mph} mph</b> (millas por hora).`,
-    q: '¿A cuántos km/h puedes ir?',
+    lead: `Vas a alquilar un coche en Estados Unidos. En las autopistas de allí, el límite es de <b class="mono">${mph} mph</b> (millas por hora).`,
+    q: '¿A cuántos km/h podrás ir?',
     opts: m.opts,
     valores: m.valores,
     ok: m.ok,
@@ -505,8 +521,8 @@ function viajePropina(R, op) {
   // Trampas: solo el 10 %, el 15 %, el 25 %.
   const m = opciones(R, v, [B * 0.1, B * 0.15, B * 0.25], usd);
   return {
-    lead: `Cena en un restaurante de Nueva York. La cuenta son <b class="mono">${usd(B)}</b>, y allí se deja un <b>20${NBSP}%</b> de propina.`,
-    q: '¿Cuánta propina dejas?',
+    lead: `Miras la carta de un restaurante de Nueva York para tu viaje: la cena saldría por <b class="mono">${usd(B)}</b>, y allí se deja un <b>20${NBSP}%</b> de propina.`,
+    q: '¿Cuánta propina tendrás que dejar?',
     opts: m.opts,
     valores: m.valores,
     ok: m.ok,
@@ -516,7 +532,7 @@ function viajePropina(R, op) {
     motivo: 'de propina mal calculada',
     pasos: [
       paso(R, `¿Cuánto es el 10${NBSP}% de ${usd(B)}?`, B / 10, [B / 100, B / 5], usd, `Corre la coma un lugar: ${usd(B / 10)}.`, undefined, null),
-      pasoFinal(`El 20${NBSP}% es el doble de ${usd(B / 10)}: ¿cuánto dejas?`, m, `2 × ${usd(B / 10)} = ${usd(v)}.`),
+      pasoFinal(`El 20${NBSP}% es el doble de ${usd(B / 10)}: ¿cuánto dejarás?`, m, `2 × ${usd(B / 10)} = ${usd(v)}.`),
     ],
     datos: { variante: 'propina-usa', dificultad: nv.d, B },
   };
@@ -885,8 +901,15 @@ function pesetasCompara(R, op) {
     return v >= 1.6 && v <= 4.5 && clara ? { cosa, P, E, v } : null;
   });
   const { cosa, P, E, v } = t;
-  const f = (x) => (x === 1 ? 'Lo mismo que entonces' : `Unas ${fN(Math.round(x * 2) / 2)} veces más`);
-  const m = opciones(R, v, [1, v * 2, v + 2, ...[v - 1, v / 1.5].filter((x) => x >= 1.5)], f, [v / 1.4, v * 1.5]);
+  const media = (x) => Math.round(x * 2) / 2;
+  const f = (x) => (x === 1 ? 'Lo mismo que entonces' : `Unas ${fN(media(x))} veces más`);
+  // Trampas, cada una un error distinto: contar 100 pesetas por euro (sale un 40 % menos), creer
+  // que no ha cambiado, o contar «veces más» de menos (2 veces el precio es «1 vez más») o de más.
+  // Las trampas van ya redondeadas a medias, y todas las opciones, tal y como se ven y tal cual,
+  // se separan al menos un 20 % (nunca «unas 5 veces» junto a «unas 4,5 veces»).
+  const trampas = [(E / P) * 100, 1, v - 1, v + 1].map((x) => (x === 1 ? 1 : media(x))).filter((x) => x >= 1);
+  const lejos = (a, b) => separadasPorCociente(a, b) && separadasPorCociente(media(a), media(b));
+  const m = opciones(R, v, trampas, f, [media(v * 1.5), media(v / 1.5), media(v * 2)].filter((x) => x > 1), undefined, lejos);
   return {
     lead: `Pongamos que en 2001 ${cosa} costaba <b>${pta(P)}</b>, y hoy cuesta <b class="mono">${eur(E)}</b>.`,
     q: '¿Cuántas veces más caro es ahora?',

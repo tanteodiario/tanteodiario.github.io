@@ -75,6 +75,12 @@ ok(html.includes('href="https://emiliocasanovabiscarri.github.io/Almanaque/"'), 
 ok(html.includes('id="vibrar"') && /id="ajuste-vibrar" hidden/.test(html), 'falta el interruptor de vibración (oculto hasta saber si el móvil vibra)');
 const juego = leer('js/juego.js');
 ok(/#fecha-/.test(juego) && /localhost/.test(juego) && /CLAVES\.pruebas/.test(juego), 'la fecha forzada no está limitada a desarrollo');
+// Las estrellas del cuaderno dicen qué truco marcan y qué hacen ahora, y lo cambian al pulsarlas.
+ok(!/aria-label="Favorito"/.test(juego), 'favoritos: todas las estrellas se llaman igual («Favorito»)');
+ok(/'Marcar como favorito: '/.test(juego) && /'Quitar de favoritos: '/.test(juego) && /aria-pressed/.test(juego), 'favoritos: el nombre no dice qué truco se marca');
+ok(/setAttribute\('aria-label', etiquetaFavorito\(/.test(juego), 'favoritos: el nombre no cambia al marcar o quitar');
+// Lo que hay en juego sin motivo (al subir al mínimo) no deja un espacio antes del punto.
+ok(/r\.motivo \? ' ' \+ r\.motivo : ''/.test(juego), 'en juego: «2,00 € .» cuando no hay motivo');
 
 if (fallos) {
   console.error(`\n${fallos} fallos en ${comprobaciones} comprobaciones (web).`);

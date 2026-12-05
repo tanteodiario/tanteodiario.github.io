@@ -159,7 +159,8 @@ function iniciarLibre() {
   empezar({
     modo: 'libre',
     refuerzo,
-    rondas: crearRondas({ diaria: false, semilla: 'libre-' + Date.now() + '-' + Math.random(), refuerzo }),
+    // Con el día de hoy, para que encaje con el calendario (sin colegio en sábado, por ejemplo).
+    rondas: crearRondas({ diaria: false, semilla: 'libre-' + Date.now() + '-' + Math.random(), refuerzo, dia: numeroDeDia(fechaForzada() || new Date()) }),
     res: [],
     i: 0,
     terminada: false,
@@ -316,7 +317,7 @@ function veredicto(texto, cls, importe, revelarYa) {
   const signo = importe >= 0 ? '+' : '−';
   $('#fb').innerHTML = `<div class="fb">
     <p class="verdict ${cls}">${texto} <span class="mono">${signo}${eur(Math.abs(importe))}</span></p>
-    <p class="stake">En juego: ${eur(r.stake)} ${r.motivo}.</p>
+    <p class="stake">En juego: ${eur(r.stake)}${r.motivo ? ' ' + r.motivo : ''}.</p>
     <div id="sol"></div></div>`;
   if (revelarYa || !r.pasos || !r.pasos.length) return revelar();
   $('#sol').innerHTML = `<p>¿Quieres ver de dónde sale la respuesta, poco a poco?</p>
@@ -535,14 +536,21 @@ function cuaderno() {
       .join('')}</div>`;
 }
 
+// El nombre accesible dice qué truco se marca y qué hace el botón ahora; aria-pressed, si está marcado.
+const etiquetaFavorito = (id, si) => {
+  const t = TRUCOS.find((x) => x.id === id);
+  return (si ? 'Quitar de favoritos: ' : 'Marcar como favorito: ') + (t ? t.texto : '');
+};
+const atributo = (x) => String(x).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const botonFavorito = (id, si) =>
-  `<button type="button" class="fav" data-fav="${id}" aria-pressed="${si}" aria-label="Favorito"><span aria-hidden="true">${si ? '★' : '☆'}</span></button>`;
+  `<button type="button" class="fav" data-fav="${id}" aria-pressed="${si}" aria-label="${atributo(etiquetaFavorito(id, si))}"><span aria-hidden="true">${si ? '★' : '☆'}</span></button>`;
 
 function marcarFavorito(b) {
   const lista = alternarFavorito(leerFavoritos(), b.dataset.fav);
   guardar(CLAVES.favoritos, lista);
   const si = lista.includes(b.dataset.fav);
   b.setAttribute('aria-pressed', String(si));
+  b.setAttribute('aria-label', etiquetaFavorito(b.dataset.fav, si));
   b.firstElementChild.textContent = si ? '★' : '☆';
 }
 

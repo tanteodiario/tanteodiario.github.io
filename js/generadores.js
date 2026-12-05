@@ -10,10 +10,10 @@
 //   datos: los números de la partida, para que los tests recalculen la respuesta.
 // Los textos son HTML generado aquí mismo: no entra nada del usuario.
 
-import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, NBSP } from './azar.js';
+import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, calendario, NBSP } from './azar.js';
 import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
-import { ABC, E, mezclar, hastaQue, franjas, medioDe, opciones, paso, pasoFinal, rangoDeslizador, pasoComodo, nivel, segun, segunGrupo, sinUsar, hayHoraEntre, PRODUCTOS_SUPER } from './comun.js';
-import { problemas } from './coherencia.js';
+import { ABC, E, mezclar, hastaQue, franjas, medioDe, opciones, paso, pasoFinal, separadasDesde, rangoDeslizador, pasoComodo, nivel, segun, segunGrupo, sinUsar, hayHoraEntre, PRODUCTOS_SUPER } from './comun.js';
+import { problemas, problemasDelMomento } from './coherencia.js';
 import { TRUCOS, trucoDe } from './trucos.js';
 export { nivel } from './comun.js';
 
@@ -148,8 +148,13 @@ function barrasPrecio(valores, mejor) {
 function cholloEncadenados(R, op) {
   const { facil, dificil } = nivel(op);
   const O = facil ? ri(R, 4, 15) * 10 : dificil ? ri(R, 40, 150) - 0.01 : ri(R, 8, 30) * 5;
-  const a = pick(R, facil ? [20, 40] : dificil ? [15, 30, 35] : [20, 30, 40]);
-  const b = pick(R, facil ? [10, 20] : dificil ? [10, 15, 25] : [10, 20, 25]);
+  // Descuentos de rebajas de verdad, lo bastante grandes para que sumarlos (la trampa de este tipo)
+  // se aleje al menos un 20 % de la buena: (1 − a)(1 − b) ≥ 1,2 × (1 − a − b).
+  const [a, b] = hastaQue(() => {
+    const a = pick(R, facil ? [50, 60] : dificil ? [35, 40, 45, 50] : [40, 50, 60]);
+    const b = pick(R, facil ? [20] : dificil ? [25, 30, 35] : [20, 25, 30]);
+    return (100 - a) * (100 - b) >= 1.2 * 100 * (100 - a - b) + 1 ? [a, b] : null;
+  });
   const [it, prod] = pick(R, sinUsar([['Un abrigo', 'abrigo'], ['Unas zapatillas', 'zapatillas'], ['Una cafetera', 'cafetera'], ['Un edredón', 'edredon'], ['Una chaqueta', 'chaqueta']], (x) => x[1], op.evitar));
   const tras1 = O * (1 - a / 100);
   const real = tras1 * (1 - b / 100);
@@ -511,30 +516,42 @@ function escotePropinaReves(R, op, estilo) {
   };
 }
 
+// Lo que le toca a cada uno en el fin de semana y lo que se debe: [parte, a A, a L, lo que pone M].
+// Los dos que pagaron ponen más de su parte, así que M (que no puso nada) les da a los dos.
+export const repartoViaje = (X, Y) => {
+  const S = (X + Y) / 3;
+  return { S, aA: X - S, aL: Y - S, M: S };
+};
+
 function escoteViaje(R, op) {
   const nv = nivel(op);
   const [A, L, M] = pick(R, [['Ana', 'Luis', 'Marta'], ['Paco', 'Lucía', 'Jorge'], ['Irene', 'Sergio', 'Nuria'], ['Carmen', 'Dani', 'Rocío']]);
-  // Un fin de semana para tres: el hotel, entre 150 y 250 €; la gasolina, el resto.
-  // Fácil: múltiplos de 5. Difícil: con céntimos. Lo que le toca a cada uno y lo que pagó
-  // quien puso el hotel se separan lo bastante para que «darle su parte» no se confunda.
+  // Un fin de semana para tres: el hotel y la gasolina. Los dos que pagaron ponen cada uno más
+  // de un tercio del total (si no, quien puso la gasolina también le debería a quien puso el hotel,
+  // y «¿cuánto le da M a A?» no sería lo que se le debe a A). El hotel cuesta más que la gasolina:
+  // X entre 1,55 y 1,8 partes, Y = 3 partes − X (entre 1,2 y 1,45). Así lo que se le debe a A
+  // (entre 0,55 y 0,8 partes) queda a más de un 20 % de «darle su parte entera».
+  // Fácil: múltiplos de 5. Difícil: con céntimos.
   const { S, X } = hastaQue(() => {
     const S = nv.facil ? ri(R, 12, 22) * 5 : nv.dificil ? ri(R, 6000, 11000) / 100 : ri(R, 60, 110);
-    const X = nv.facil ? ri(R, Math.ceil((1.75 * S) / 5), Math.floor((2.3 * S) / 5)) * 5 : nv.dificil ? ri(R, Math.round(S * 175), Math.round(S * 230)) / 100 : ri(R, Math.ceil(S * 1.75), Math.floor(S * 2.3));
-    return Math.abs(X - 2 * S) >= 0.15 * S ? { S, X } : null;
+    const X = nv.facil ? ri(R, Math.ceil((1.55 * S) / 5), Math.floor((1.8 * S) / 5)) * 5 : nv.dificil ? ri(R, Math.round(S * 155), Math.round(S * 180)) / 100 : ri(R, Math.ceil(S * 1.55), Math.floor(S * 1.8));
+    const Y = r2(3 * S - X);
+    return X > S * 1.55 - 1e-9 && Y > S * 1.15 && X - S <= S / 1.2 ? { S, X } : null;
   });
   const Y = r2(3 * S - X);
   const v = r2(X - S);
+  const aL = r2(Y - S);
   const comun = {
     lead: `Fin de semana entre tres. <b>${A}</b> pagó el hotel (<b class="mono">${eur(X)}</b>), <b>${L}</b> la gasolina (<b class="mono">${eur(Y)}</b>) y <b>${M}</b>, todavía nada.`,
     q: `Si todos ponen lo mismo, ¿cuánto le da ${M} a ${A}?`,
-    exp: `Gasto total: ${eur(3 * S)}. Entre 3: ${eur(S)} por cabeza. ${A} puso ${eur(X)}, así que le deben <b>${eur(v)}</b>. ${L} puso ${eur(Y)} y le deben ${eur(Y - S)}. ${M} reparte sus ${eur(S)} entre los dos.`,
+    exp: `Gasto total: ${eur(3 * S)}. Entre 3: ${eur(S)} por cabeza. ${A} puso ${eur(X)}, así que le deben <b>${eur(v)}</b>. ${L} puso ${eur(Y)} y le deben ${eur(aL)}. ${M} reparte sus ${eur(S)} entre los dos: ${eur(v)} + ${eur(aL)} = ${eur(S)}.`,
     truco: 'Calcula primero la parte de cada uno. Después mira quién puso de más y quién de menos.',
-    stake: r2(Math.abs(2 * S - X)),
+    stake: r2(S - v),
     motivo: 'mal repartidos',
     pasos: [
       paso(R, '¿Cuánto se gastó entre todos?', 3 * S, [X + Y + 10, 2 * S], eur, `${eur(X)} + ${eur(Y)} = ${eur(3 * S)}.`),
       paso(R, '¿Cuánto le toca poner a cada uno?', S, [(3 * S) / 2, X / 2], eur, `${eur(3 * S)} ÷ 3 = ${eur(S)}.`),
-      paso(R, `${A} puso ${eur(X)} y le tocaban ${eur(S)}. ¿Cuánto le tiene que dar ${M}?`, v, [S, X / 2], eur, `${eur(X)} − ${eur(S)} = ${eur(v)}.`),
+      paso(R, `${A} puso ${eur(X)} y le tocaban ${eur(S)}. ¿Cuánto le tiene que dar ${M}?`, v, [S, X / 2, aL], eur, `${eur(X)} − ${eur(S)} = ${eur(v)}.`),
     ],
   };
   if (op.formato === 'deslizador') {
@@ -544,8 +561,8 @@ function escoteViaje(R, op) {
       datos: { variante: 'viaje-desl', clave: 'viaje', dificultad: nv.d, X, Y },
     };
   }
-  // Trampas: darle su parte entera, la mitad de lo que pagó, la mitad de la deuda.
-  return { ...comun, ...opciones(R, v, [S, X / 2, v / 2], eur), datos: { variante: 'viaje', clave: 'viaje', dificultad: nv.d, X, Y } };
+  // Trampas: darle su parte entera, lo que se le debe al otro, la mitad de lo que pagó, la mitad de la deuda.
+  return { ...comun, ...opciones(R, v, [S, aL, X / 2, v / 2], eur), datos: { variante: 'viaje', clave: 'viaje', dificultad: nv.d, X, Y } };
 }
 
 // Bote para un regalo, con descuento de la tienda.
@@ -558,7 +575,7 @@ function escoteBote(R, op) {
   const X = nv.facil ? ri(R, 6, 15) * 10 : nv.dificil ? ri(R, 60, 150) - 0.01 : ri(R, 12, 30) * 5;
   const v = (X * (1 - dto / 100)) / N;
   const comun = {
-    lead: `Regalo de cumpleaños para ${amiga}: ${obj} de <b class="mono">${eur(X)}</b>. En la tienda os hacen un <b>${dto}${NBSP}%</b> de descuento, y sois <b>${N}</b> a pagar.`,
+    lead: `Regalo de cumpleaños para ${amiga}: ${obj} de <b class="mono">${eur(X)}</b>. La tienda os hace un <b>${dto}${NBSP}%</b> de descuento, y sois <b>${N}</b> a pagar.`,
     q: '¿Cuánto pone cada uno?',
     exp: `El ${dto}${NBSP}% de ${eur(X)} son ${eur((X * dto) / 100)}: el regalo queda en ${eur(X * (1 - dto / 100))}. Entre ${N}: <b>${eur(v)}</b> cada uno.`,
     truco: 'Para repartir algo con descuento, aplica el descuento al total y reparte después. O reparte y aplica el descuento a cada parte: sale lo mismo, pero hazlo una sola vez.',
@@ -672,7 +689,12 @@ export function gSeis(R, op = {}) {
     ds = shuf(R, [...new Set(ds)]);
     // Cantidades enteras: sin reserva de × 1,5. Hacen falta trampas a los dos lados.
     if (!ds.some((x) => x < ok) || !ds.some((x) => x > ok)) return null;
-    const m = opciones(R, ok, ds, q, []);
+    let m;
+    try {
+      m = opciones(R, ok, ds, q, []);
+    } catch {
+      return null; // trampas demasiado cerca de la buena (menos de un 20 %): otro ingrediente
+    }
     return {
       lead: `Receta de <b>${r.n.toLowerCase()}</b> para <b>${r.b} personas</b>. Esta noche cenáis <b>6</b>.`,
       extra: listaReceta(r),
@@ -736,7 +758,7 @@ function llegoAutobus(R, op) {
     motivo: 'de taxi si lo pierdes',
     pasos: [
       paso(R, '¿Cuántos minutos necesitas en total?', w + c, [w, w + c + 10, Math.abs(w - c)], (x) => `${x}${NBSP}min`, `${w} + ${c} = ${w + c} min.`),
-      paso(R, `Si ahora son las ${hm(now)}, ¿a qué hora llegas a la parada?`, arr, [arr - 10, arr + 10, now + w], hm, `Hasta las ${hm((hh + 1) * 60)} van ${toH} min; ${w + c >= toH ? `te quedan ${w + c - toH}: las ${hm(arr)}` : `te sobra hora: las ${hm(arr)}`}.`),
+      paso(R, `Si ahora son las ${hm(now)}, ¿a qué hora llegas a la parada?`, arr, [arr - 10, arr + 10, now + w], hm, `Hasta las ${hm((hh + 1) * 60)} van ${toH} min; ${w + c >= toH ? `te quedan ${w + c - toH}: las ${hm(arr)}` : `te sobra hora: las ${hm(arr)}`}.`, undefined, undefined, separadasDesde(now)),
       pasoFinal(`Llegas a las ${hm(arr)} y sale a las ${hm(bus)}. ¿Lo coges?`, r, d >= 0 ? `Te sobran ${d} min.` : `Te faltan ${-d} min.`),
     ],
     etiquetas: prod ? { productos: [prod] } : {},
@@ -785,8 +807,8 @@ function llegoTren(R, op) {
     stake: 3,
     motivo: 'de aparcamiento esperando',
     pasos: [
-      paso(R, `Suma primero las horas: ${hm(dep)} + ${H}${NBSP}h. ¿Qué hora es?`, tras, [tras + 60, tras - 60, dep + M], hm, `${hm(dep)} + ${H}${NBSP}h = ${hm(tras)}.`),
-      paso(R, `Ahora suma los ${M}${NBSP}min a las ${hm(tras)}. ¿A qué hora ${modo === 'viajas' ? 'llegas' : 'llega'}?`, arr, [arr - 60, arr + 60, tras + M - 40], hm, `${60 - mm}${NBSP}min hasta las ${hm((Math.floor(tras / 60) + 1) * 60)} y ${M - (60 - mm)} más: las ${hm(arr)}.`),
+      paso(R, `Suma primero las horas: ${hm(dep)} + ${H}${NBSP}h. ¿Qué hora es?`, tras, [tras + 60, tras - 60, dep + M], hm, `${hm(dep)} + ${H}${NBSP}h = ${hm(tras)}.`, undefined, undefined, separadasDesde(dep)),
+      paso(R, `Ahora suma los ${M}${NBSP}min a las ${hm(tras)}. ¿A qué hora ${modo === 'viajas' ? 'llegas' : 'llega'}?`, arr, [arr - 60, arr + 60, tras + M - 40], hm, `${60 - mm}${NBSP}min hasta las ${hm((Math.floor(tras / 60) + 1) * 60)} y ${M - (60 - mm)} más: las ${hm(arr)}.`, undefined, undefined, separadasDesde(dep)),
     ],
     // Mientras vas en el tren no estás en tu ciudad; si recoges a alguien, estás en la estación.
     etiquetas: modo === 'viajas' ? { fuera: [ahora, arr + 15] } : { ocupado: [arr - 15, arr + 30] },
@@ -799,13 +821,30 @@ function llegoTren(R, op) {
       datos: { variante: 'tren-desl', ...datos },
     };
   }
-  // Trampas: una hora de más o de menos al pasar de 60 minutos; media hora de más o de menos.
-  return { ...comun, ...opciones(R, arr, [arr - 60, arr + 60, arr - 30, arr + 30], hm, []), datos: { variante: 'tren', ...datos } };
+  // Trampas: una hora de más o de menos al pasar de 60 minutos; media hora de más o de menos;
+  // olvidar los minutos o las horas. Separadas al menos un 20 % de la duración del viaje.
+  return { ...comun, ...opciones(R, arr, [arr - 60, arr + 60, arr - 30, arr + 30, tras, dep + M], hm, [], undefined, separadasDesde(dep)), datos: { variante: 'tren', ...datos } };
 }
 
 // Llevar a alguien al colegio: ¿a qué hora hay que salir, como muy tarde? Se cuenta hacia atrás.
+// El colegio, solo los días lectivos (op.calendario, ver calendario en azar.js). Los demás días,
+// la misma cuenta con otro sitio: el campamento urbano en vacaciones, el partido el sábado y una
+// excursión el domingo o un festivo.
+const DESTINOS = {
+  colegio: (quien, T) => `Llevas a ${quien} al colegio, que abre la puerta a las ${T}.`,
+  campamento: (quien, T) => `Son vacaciones y llevas a ${quien} al campamento urbano, que empieza a las ${T}.`,
+  partido: (quien, T) => `Es sábado y ${quien} juega un partido de fútbol: hay que estar en el campo a las ${T}.`,
+  excursion: (quien, T) => `Lleváis a ${quien} a una excursión: el autocar sale de la plaza a las ${T}.`,
+};
+export function destinoCole(cal) {
+  if (!cal || cal.lectivo) return 'colegio';
+  if (cal.laborable) return 'campamento';
+  return cal.semana === 6 ? 'partido' : 'excursion';
+}
+
 function llegoCole(R, op) {
   const nv = nivel(op);
+  const destino = destinoCole(op.calendario);
   const ahora = op.hora != null ? op.hora : ri(R, 90, 102) * 5;
   const [quien, art] = pick(R, [['tu sobrino', 'él'], ['tu hija', 'ella'], ['tu hermano pequeño', 'él'], ['la hija de tu vecina', 'ella']]);
   const { T, w, p } = hastaQue((k) => {
@@ -822,7 +861,7 @@ function llegoCole(R, op) {
   const v = T - w - p;
   const base = w + p;
   const comun = {
-    lead: `Llevas a ${quien} al colegio, que abre la puerta a las <b class="mono">${hm(T)}</b>. Andando tardáis <b>${w}${NBSP}min</b>, y antes paráis <b>${p}${NBSP}min</b> a recoger a un amigo de ${art}.`,
+    lead: `${DESTINOS[destino](quien, `<b class="mono">${hm(T)}</b>`)} Andando tardáis <b>${w}${NBSP}min</b>, y antes paráis <b>${p}${NBSP}min</b> a recoger a un amigo de ${art}.`,
     q: '¿A qué hora tenéis que salir, como muy tarde?',
     exp: `En total, ${w} + ${p} = ${base}${NBSP}min. Hacia atrás desde las ${hm(T)}: ${T % 60 ? `${T % 60}${NBSP}min hasta las ${hm(T - (T % 60))} y ${base - (T % 60)} más` : `${base}${NBSP}min antes de la hora en punto`}: salís a las <b>${hm(v)}</b>.`,
     truco: 'Para saber a qué hora salir, suma todo lo que vas a tardar y réstalo de la hora de llegada: primero hasta la hora en punto y luego el resto.',
@@ -831,24 +870,24 @@ function llegoCole(R, op) {
     pasos: [
       paso(R, '¿Cuántos minutos tardáis en total?', base, [w, base + 10, Math.abs(w - p)], (x) => `${x}${NBSP}min`, `${w} + ${p} = ${base}${NBSP}min.`),
     ],
-    // Mientras vais al colegio, no puede pasar nada más del día.
-    etiquetas: { ocupado: [v, T] },
+    // Mientras vais, no puede pasar nada más del día. El colegio, solo en días lectivos.
+    etiquetas: destino === 'colegio' ? { ocupado: [v, T], dias: 'lectivos' } : { ocupado: [v, T] },
   };
-  const datos = { clave: 'cole', dificultad: nv.d, T, w, p, ahora };
+  const datos = { clave: 'cole', dificultad: nv.d, T, w, p, ahora, destino };
   if (op.formato === 'deslizador') {
     return {
       ...comun,
-      pasos: [...comun.pasos, paso(R, `${base}${NBSP}min antes de las ${hm(T)}, ¿qué hora es?`, v, [v + 10, v - 10, T - 60 + base], hm, `Las ${hm(v)}.`, [])],
+      pasos: [...comun.pasos, paso(R, `${base}${NBSP}min antes de las ${hm(T)}, ¿qué hora es?`, v, [v + 10, v - 10, T - 60 + base, v + p, v - p], hm, `Las ${hm(v)}.`, [], undefined, separadasDesde(T, -1))],
       deslizador: { ...rangoDeslizador(R, v, base, pasoComodo(base, 'hora'), { origen: T, minimo: 6 * 60 }), valor: v, base, tipo: 'hora', etiqueta: 'Hora de salir' },
       datos: { variante: 'cole-desl', ...datos },
     };
   }
   // Trampas: olvidar la parada, contarla dos veces, restar mal al pasar la hora en punto (9:00 − 35 min → 8:35).
-  const m = opciones(R, v, [v + p, v - p, T - 60 + base, v + 10, v - 10], hm, []);
+  const m = opciones(R, v, [v + p, v - p, T - 60 + base, v + 10, v - 10, v + 15, v - 15], hm, [], undefined, separadasDesde(T, -1));
   return { ...comun, ...m, pasos: [...comun.pasos, pasoFinal(`Tardáis ${base}${NBSP}min y hay que estar a las ${hm(T)}. ¿A qué hora salís?`, m, `${hm(T)} − ${base}${NBSP}min = ${hm(v)}.`)], datos: { variante: 'cole', ...datos } };
 }
 
-// Días pares: el autobús o el tren. Impares: llevar a alguien al colegio.
+// Días pares: el autobús o el tren. Impares: llevar a alguien al colegio (o adonde toque ese día).
 export function gLlego(R, op = {}) {
   const vs = segunGrupo(op, ['autobus', 'tren'], ['cole']).filter((v) => op.formato !== 'deslizador' || v !== 'autobus');
   const v = pick(R, vs);
@@ -1162,9 +1201,9 @@ export function acotarEnJuego(r) {
   const real = r.stake;
   const stake = r2(Math.min(EN_JUEGO.max, Math.max(EN_JUEGO.min, real)));
   if (Math.abs(stake - real) < 0.005) return r;
-  // Por arriba: «En juego: 10,00 € de los 41,26 € de recargo.» Por abajo, sin cuentas internas:
-  // «En juego: 2,00 € por cada kilo.»
-  return real > stake ? { ...r, stake, motivo: `de los ${eur(real)} ${r.motivo}` } : { ...r, stake };
+  // Por arriba: «En juego: 10,00 € de los 41,26 € de recargo.» Por abajo, el motivo dejaría de ser
+  // verdad («2,00 € por cada kilo» cuando la diferencia era de 0,56 €): solo «En juego: 2,00 €».
+  return real > stake ? { ...r, stake, motivo: `de los ${eur(real)} ${r.motivo}` } : { ...r, stake, motivo: '' };
 }
 
 // «Un día cualquiera»: las 8 situaciones son un mismo día, de la mañana a la noche.
@@ -1186,6 +1225,23 @@ export const MOMENTOS = {
   factura: [1365, 1395, 'Ya en casa, por la noche'],
   viajar: [1400, 1430, 'En el sofá, pensando en las vacaciones'],
 };
+
+// El rótulo de la hora tiene que describir lo que pasa: algunas variantes llevan el suyo.
+export const MOMENTO_VARIANTE = {
+  viaje: 'Por la noche, echando cuentas del viaje',
+  bote: 'Por la noche, en el chat del regalo',
+};
+// Las que pasan en una tienda, solo en horario comercial (de 9:00 a 21:30).
+export const HORARIO_COMERCIAL = [540, 1290];
+export const EN_TIENDA = new Set(['barato', 'encadenados', 'subebaja', 'reduflacion', 'masgratis', 'cubero', 'cubero-suma', 'cambio', 'ticket', 'plazos', 'racion', 'raciones', 'yogur']);
+const varianteBase = (r) => String((r.datos && r.datos.variante) || '').replace(/-(desl|reves)$/, '');
+
+// Rótulo y etiquetas del momento de una situación ya generada.
+function enSuMomento(r) {
+  const v = varianteBase(r);
+  const momento = MOMENTO_VARIANTE[v] || MOMENTOS[r.tipo][2];
+  return EN_TIENDA.has(v) ? { ...r, momento, etiquetas: { ...r.etiquetas, horario: HORARIO_COMERCIAL } } : { ...r, momento };
+}
 
 export function horaDe(tipo, semilla) {
   const [desde, hasta] = MOMENTOS[tipo];
@@ -1225,6 +1281,8 @@ const INTENTOS = 60;
 // a la noche, cada una sabiendo qué productos han salido ya y a qué horas pasan las demás. Si
 // una choca con otra (el mismo producto, dos cenas, compras mientras vas en el tren…), se prueba
 // con otra semilla (y otra hora dentro de su franja).
+// `dia`: el número del día (en las partidas libres, el de hoy, si se da): con él, las situaciones
+// encajan con el calendario (nada de colegio en sábado, domingo, fiestas ni vacaciones).
 export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad }) {
   const base = diaria ? 'tanteo-' + dia : semilla;
   const ids = diaria ? tiposDelDia(dia) : tiposLibres(base, refuerzo);
@@ -1234,6 +1292,7 @@ export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad 
   const desl = shuf(rngDe(base + '-deslizador'), candidatos).slice(0, DESLIZADORES_POR_PARTIDA);
   const variantesPta = shuf(rngDe(base + '-pesetas'), [0, 1, 2]);
   const reves = elegirReves(base, ids, desl);
+  const cal = dia != null ? calendario(dia) : null;
 
   const plan = ids
     .map((id) => {
@@ -1251,19 +1310,19 @@ export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad 
     for (let k = 0; k < INTENTOS; k++) {
       const suf = k ? '#' + k : '';
       const hora = k ? horaDe(p.tipo, base + '-hora-' + p.id + suf) : p.hora;
-      const momento = MOMENTOS[p.tipo][2];
       const R = rngDe(base + '-' + p.id + suf);
-      const comun = { dificultad: dif, grupo, evitar, horas: otras.map((o) => o.hora), hora };
+      const comun = { dificultad: dif, grupo, evitar, horas: otras.map((o) => o.hora), hora, calendario: cal };
       if (p.tipo === 'pesetas') {
-        r = { id: p.id, tipo: p.tipo, name: TIPO_PESETAS[1], hora, momento, ...gPesetas(R, { ...comun, variante: variantesPta[Number(p.id.slice(8)) - 1] }) };
+        r = { id: p.id, tipo: p.tipo, name: TIPO_PESETAS[1], hora, ...gPesetas(R, { ...comun, variante: variantesPta[Number(p.id.slice(8)) - 1] }) };
       } else {
         const [, name, g] = POR_ID[p.tipo];
         // Si la pregunta del revés no encaja con el día, a la mitad de los intentos se deja.
         const alReves = reves && reves.id === p.id && k < INTENTOS / 2 ? reves.modo : null;
-        r = { id: p.id, tipo: p.tipo, name, hora, momento, ...g(R, { ...comun, formato: desl.includes(p.id) ? 'deslizador' : 'opciones', reves: alReves === 'resultado' }) };
+        r = { id: p.id, tipo: p.tipo, name, hora, ...g(R, { ...comun, formato: desl.includes(p.id) ? 'deslizador' : 'opciones', reves: alReves === 'resultado' }) };
         if (alReves === 'truco') r = conTrucoPrimero(r);
       }
-      if (!otras.some((o) => problemas(r, o).length)) break;
+      r = enSuMomento(r);
+      if (!problemasDelMomento(r, cal).length && !otras.some((o) => problemas(r, o).length)) break;
     }
     hechas.push(acotarEnJuego(r));
   }

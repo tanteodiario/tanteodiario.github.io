@@ -9,17 +9,20 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 - Cada partida tiene **8 situaciones** de 8 tipos distintos, elegidos entre 13.
 - La **partida del día** es igual para todo el mundo en la misma fecha. Los tipos rotan: ninguno se queda fuera más de dos días seguidos.
 - **Un día cualquiera**: las 8 situaciones son un mismo día, de la mañana a la noche. Cada tipo tiene su franja (el autobús al salir de casa, el súper a mediodía, el gimnasio por la tarde, la cena con amigos por la noche…, ver `MOMENTOS` en `js/generadores.js`) y una hora sorteada dentro de ella. Arriba, una línea de tiempo con la hora de cada situación; en las de horas, «ahora» y la salida del tren cuadran con ella.
-- **El día tiene que encajar** (`js/coherencia.js`). Cada situación lleva etiquetas: los productos que salen, si es la cena, si te saca de la ciudad (`fuera`) o te tiene en otro sitio (`ocupado`) y cuánto tiempo. No se repite producto en el día (ni el café dos veces), hay una sola cena (si cocinas «antes de cenar», no hay cena fuera) y nada pasa mientras vas en el tren o esperas en la estación. Si sales en tren y no da tiempo a llegar antes de la siguiente situación, el tren pasa a ser el de alguien que viene a verte. Si una situación choca con otra, se genera con otra semilla (`crearRondas`).
+- **El día tiene que encajar** (`js/coherencia.js`). Cada situación lleva etiquetas: los productos que salen, si es la cena, si te saca de la ciudad (`fuera`) o te tiene en otro sitio (`ocupado`) y cuánto tiempo, en qué días puede pasar (`dias`: `lectivos` para el colegio, `laborables` para el trabajo) y a qué horas (`horario`: las tiendas, de 9:00 a 21:30). No se repite producto en el día (ni el café dos veces), hay una sola cena (si cocinas «antes de cenar», no hay cena fuera) y nada pasa mientras vas en el tren o esperas en la estación. Si sales en tren y no da tiempo a llegar antes de la siguiente situación, el tren pasa a ser el de alguien que viene a verte. Si una situación choca con otra, se genera con otra semilla (`crearRondas`).
+- **El calendario cuenta** (`calendario` en `js/azar.js`). El colegio solo sale de lunes a viernes con clase: nunca en fin de semana, en las fiestas nacionales ni en las vacaciones típicas (del 23 de diciembre al 7 de enero, del viernes de Dolores al lunes de Pascua y del 24 de junio al 7 de septiembre). Esos días, la misma cuenta va al campamento urbano (vacaciones), a un partido (sábado) o a una excursión (domingo o fiesta). Las partidas libres usan la fecha de hoy.
+- **El rótulo de la hora describe lo que pasa**: algunas variantes llevan el suyo (`MOMENTO_VARIANTE`: «Por la noche, echando cuentas del viaje»), las de «De viaje» se piensan desde el sofá (preparas el viaje, no estás en Londres) y las que pasan en una tienda solo caen en horario comercial (`EN_TIENDA`).
 - **Una misma variante nunca sale dos días seguidos**: los días pares usan unas variantes de cada tipo y los impares otras (`segunGrupo` en `js/comun.js`).
 - **Pregunta del revés**, en 4 de cada 10 partidas: en una situación se da primero el truco del cuaderno y se pide que se aplique, o (en «Para seis» y «A escote») se da el resultado y se pregunta por la situación de partida.
 - El **primer domingo de cada mes es «Día de pesetas»**: 2 o 3 situaciones van en pesetas (1 € = 166,386 pta).
 - Al terminarla puedes jugar **partidas libres**, con situaciones y orden al azar.
 - Si aciertas, lo que había en juego se suma a **«Ahorrado»**. Si fallas, va a **«Se te escapa»**.
-- En cada situación hay **entre 2 y 10 €** en juego, para que ninguna decida sola la partida. Si la cantidad real pasa de 10 €, se juega el tope y se dice cuánto era («10,00 € de los 41,26 € de recargo»); si no llega a 2 €, se juegan 2 € sin más explicación.
+- En cada situación hay **entre 2 y 10 €** en juego, para que ninguna decida sola la partida. Si la cantidad real pasa de 10 €, se juega el tope y se dice cuánto era («10,00 € de los 41,26 € de recargo»); si no llega a 2 €, se juegan 2 € sin más explicación («En juego: 2,00 €», sin el motivo, que ya no sería verdad).
 - Las preguntas de «¿sí o no?» tienen **tres franjas** («con margen», «muy justo», «no»), con la respuesta siempre lejos de las fronteras, para que no se acierte por chiripa.
 - Cuando la buena es **«Da casi igual»** (gimnasio, «20 % más gratis»), elegir la opción que de verdad sale mejor por poco vale **medio acierto**.
 - En **2 de las 8 situaciones** se responde con un **deslizador**. Hay que moverlo antes de poder responder (su pulgar no se ve hasta entonces): dentro del 5 % te llevas todo lo que había en juego («¡Clavado!»), dentro del 15 %, la mitad («Muy cerca»); más lejos, se escapa («Lejos»). El rango va de más o menos el 40 % al 160 % de la respuesta (nunca desde 0 €), en pasos cómodos, con la respuesta lejos del centro y de los extremos.
 - Las opciones incorrectas son **errores de verdad** (sumar personas, olvidar la propina, contar un plazo de más…) y están entre la mitad y el triple de la buena; en las loterías y los grados, donde los órdenes de magnitud son la lección, no.
+- **Dos opciones nunca están a menos de un 20 %** una de otra (la mayor, al menos 1,2 veces la menor), para que no se acierte o se falle por redondeo. En las horas se mide sobre el tiempo que se calcula (lo que dura el viaje, lo que se tarda en llegar) y en los grados, 6 grados como poco (`opciones` en `js/comun.js`).
 - Si fallas, **«¿Lo vemos juntos?»** te lleva a la respuesta con 2 o 3 preguntas más pequeñas. Es opcional y no cambia la puntuación.
 - **La dificultad cambia con el día de la semana** (parámetro `dificultad` 1–7 de los generadores): los lunes, números redondos y una sola promoción; los domingos, más trampas, más decimales y márgenes más estrechos. La cabecera lo dice («Domingo: con trampa»). Todas las variantes la usan: los días fáciles traen números redondos, recetas para 2 o 3, libras y dólares, 100 pesetas justas…; los difíciles, céntimos, recetas para 4 u 8, coronas y yenes, más plazos y ofertas que ganan por poco.
 - Desde la cabecera:
@@ -43,12 +46,12 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 | 1 | El más barato | Tres formatos con promociones: ¿cuál sale más barato por kilo, litro o unidad? (con barras en la explicación) |
 | 2 | ¿Chollo o timo? | Descuentos encadenados, subir y bajar el mismo porcentaje, reduflación y «20 % más gratis» |
 | 3 | Ojo de buen cubero | ¿Te llega lo del monedero para la cesta? ¿Cuánto te devuelven del billete? |
-| 4 | A escote | Repartir la cena o las copas con propina, los gastos de un viaje o el bote de un regalo |
+| 4 | A escote | Repartir la cena o las copas con propina, los gastos de un viaje (los dos que pagaron ponen más de su parte, así que nadie debe cantidades negativas) o el bote de un regalo |
 | 5 | Para seis | Adaptar una receta a 6 personas |
 | 6 | ¿Llego? | Llegar al autobús, a qué hora llega el tren, a qué hora salir para llegar al colegio |
 | 7 | Cuota o por uso | Gimnasio, bonos de metro y abonos |
 | 8 | ¿Merece la pena? | Desviarse a una gasolinera más barata, pagar a plazos o sacarse la tarjeta del súper |
-| 9 | Ticket con trampa | ¿Te han cobrado bien, de más o de menos? Productos repetidos, ofertas sin aplicar o aplicadas dos veces, descuentos o totales que no cuadran (y tickets que están bien). Las tres respuestas salen por igual |
+| 9 | Ticket con trampa | ¿Te han cobrado bien, de más o de menos? Errores de los que pasan: una línea cobrada dos veces, un 3x2 o un descuento que no aparece, un 3x2 descontado dos veces, un descuento mal calculado o un total que no cuadra por una cantidad nada redonda (y tickets que están bien). Las tres respuestas salen por igual, y la introducción solo explica lo que lleva ese ticket |
 | 10 | La factura | Lo que cuesta usar un aparato: vatios ÷ 1.000 × horas = kWh |
 | 11 | De viaje | Cambio de moneda, Fahrenheit, millas, millas por hora, pulgadas, libras y la propina en Estados Unidos |
 | 12 | Las etiquetas del súper | Por ración frente a por 100 g, raciones de verdad, qué yogur lleva menos azúcar |
@@ -107,9 +110,12 @@ Los tests generan miles de situaciones de cada tipo y comprueban que:
 - hay 2 o 3 opciones, sin repetir, y el índice de la correcta es válido;
 - el importe en juego es positivo;
 - **la opción marcada como correcta lo es de verdad**: la recalculan a partir de los números de la situación y comprueban que ninguna otra opción también lo es;
+- dos opciones numéricas no están nunca a menos de un 20 % una de otra;
+- en «A escote» no hay cantidades negativas, y en el viaje lo que se debe a cada uno se recalcula aparte;
+- en el ticket, el error anunciado es la diferencia real (y si el total no cuadra, la que hay entre las líneas y el total), y menos de un 30 % de los errores son redondos;
 - tantear funciona: redondear a medio euro, contar 10 céntimos por kilómetro, etc. lleva a la respuesta correcta.
 
-También comprueban, en tres años de partidas del día, que ninguna situación contradice a otra (`js/coherencia.js`, y a mano: cenas, café, tren); que en un año de fechas ninguna variante se repite en días seguidos; que no hay trampas absurdas; los rangos del deslizador; que la partida del día es la misma para todo el mundo, que rota el tipo inicial, el formato español de euros y horas, y que la fecha es la local y no la UTC.
+También comprueban, en tres años de partidas del día, que ninguna situación contradice a otra (`js/coherencia.js`, y a mano: cenas, café, tren), que no sale el colegio en un día sin clase (con un calendario escrito aparte en el test) y que las tiendas caen en horario comercial; que en un año de fechas ninguna variante se repite en días seguidos; que no hay trampas absurdas; los rangos del deslizador; que la partida del día es la misma para todo el mundo, que rota el tipo inicial, el formato español de euros y horas, y que la fecha es la local y no la UTC.
 
 ## Publicar cambios
 

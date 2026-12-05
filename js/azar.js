@@ -120,3 +120,44 @@ export const diaDeLaSemana = (dia) => deDia(dia).getUTCDay();
 export const NOMBRE_DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 // El primer domingo de cada mes es «Día de pesetas».
 export const esDiaDePesetas = (dia) => diaDeLaSemana(dia) === 0 && deDia(dia).getUTCDate() <= 7;
+
+/* ---------- Calendario: días laborables y lectivos ---------- */
+
+// Domingo de Pascua (algoritmo de Meeus/Jones/Butcher), como número de día.
+function pascua(anio) {
+  const a = anio % 19;
+  const b = Math.floor(anio / 100);
+  const c = anio % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * m + 114) / 31);
+  const dia = ((h + l - 7 * m + 114) % 31) + 1;
+  return Date.UTC(anio, mes - 1, dia) / 864e5;
+}
+
+// Fiestas nacionales de fecha fija [mes, día] (mes de 1 a 12).
+const FIESTAS = [[1, 1], [1, 6], [5, 1], [8, 15], [10, 12], [11, 1], [12, 6], [12, 8], [12, 25]];
+
+// El día en el calendario: día de la semana, si es laborable (de lunes a viernes y no es fiesta)
+// y si es lectivo (laborable y fuera de las vacaciones escolares típicas: del 23 de diciembre
+// al 7 de enero, Semana Santa —del viernes de Dolores al lunes de Pascua— y del 24 de junio
+// al 7 de septiembre).
+export function calendario(dia) {
+  const f = deDia(dia);
+  const semana = f.getUTCDay();
+  const mes = f.getUTCMonth() + 1;
+  const d = f.getUTCDate();
+  const fiesta = FIESTAS.some(([m, x]) => m === mes && x === d) || dia === pascua(f.getUTCFullYear()) - 2; // Viernes Santo
+  const laborable = semana >= 1 && semana <= 5 && !fiesta;
+  const md = mes * 100 + d;
+  const p = pascua(f.getUTCFullYear());
+  const vacaciones = md >= 1223 || md <= 107 || (md >= 624 && md <= 907) || (dia >= p - 9 && dia <= p + 1);
+  return { semana, laborable, lectivo: laborable && !vacaciones };
+}
