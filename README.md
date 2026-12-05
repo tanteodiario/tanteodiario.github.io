@@ -11,8 +11,10 @@ No hay fórmulas, ni cronómetro, ni hace falta calculadora. Eliges la respuesta
 - El **primer domingo de cada mes es «Día de pesetas»**: 2 o 3 situaciones van en pesetas (1 € = 166,386 pta).
 - Al terminarla puedes jugar **partidas libres**, con situaciones y orden al azar.
 - Si aciertas, lo que había en juego se suma a **«Ahorrado»**. Si fallas, va a **«Se te escapa»**.
+- En cada situación hay **entre 2 y 10 €** en juego, para que ninguna decida sola la partida. Si la cantidad real se sale de ese tramo, se juega el tope y se dice cuánto era de verdad («10,00 € de los 41,26 € de recargo»).
 - Las preguntas de «¿sí o no?» tienen **tres franjas** («con margen», «muy justo», «no»), con la respuesta siempre lejos de las fronteras, para que no se acierte por chiripa.
-- En **2 de las 8 situaciones** se responde con un **deslizador**: dentro del 5 % te llevas todo lo que había en juego («¡Clavado!»), dentro del 15 %, la mitad («Muy cerca»); más lejos, se escapa («Lejos»).
+- Cuando la buena es **«Da casi igual»** (gimnasio, «20 % más gratis»), elegir la opción que de verdad sale mejor por poco vale **medio acierto**.
+- En **2 de las 8 situaciones** se responde con un **deslizador**. Hay que moverlo antes de poder responder (su pulgar no se ve hasta entonces): dentro del 5 % te llevas todo lo que había en juego («¡Clavado!»), dentro del 15 %, la mitad («Muy cerca»); más lejos, se escapa («Lejos»).
 - Si fallas, **«¿Lo vemos juntos?»** te lleva a la respuesta con 2 o 3 preguntas más pequeñas. Es opcional y no cambia la puntuación.
 - **La dificultad cambia con el día de la semana** (parámetro `dificultad` 1–7 de los generadores): los lunes, números redondos y una sola promoción; los domingos, más trampas, más decimales y márgenes más estrechos. La cabecera lo dice («Domingo: con trampa»). Todas las variantes la usan: los días fáciles traen números redondos, recetas para 2 o 3, libras y dólares, 100 pesetas justas…; los difíciles, céntimos, recetas para 4 u 8, coronas y yenes, más plazos y ofertas que ganan por poco.
 - Desde la cabecera:

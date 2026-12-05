@@ -70,6 +70,10 @@ export function opciones(R, buena, otras, f, reserva = reservaDe(buena)) {
   return mezclar(R, vals.map(f), vals, 0);
 }
 
+// Medio acierto en las preguntas con «Da casi igual»: si la buena es esa, la opción que
+// de verdad sale mejor (por poco) vale la mitad. `mejor`: su clave, o null si empatan.
+export const medioDe = (r, mejor) => (r.valores[r.ok] === 'igual' && mejor ? r.valores.indexOf(mejor) : -1);
+
 // Un paso de la ayuda: una pregunta con sus opciones (como las de arriba) y su explicación.
 export const paso = (R, q, buena, otras, f, exp, reserva) => ({ q, ...opciones(R, buena, otras, f, reserva), exp });
 

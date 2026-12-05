@@ -3,7 +3,7 @@
 // Genera miles de situaciones por tipo y comprueba que son correctas,
 // recalculando la respuesta buena a partir de los números de cada partida.
 
-import { TYPES, crearRondas, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
+import { TYPES, crearRondas, EN_JUEGO, tiposDelDia, tiposLibres, RUEDA, CONSUMO, CON_DESLIZADOR, puntuarDeslizador, textoDeslizador, dificultadDelDia, LEMA_DIA } from '../js/generadores.js';
 import { TRUCOS, trucoDe } from '../js/trucos.js';
 import { gPesetas, gTicket } from '../js/mas-situaciones.js';
 import { rngDe, eur, hm, fN, pc, miles, claveDeFecha, numeroDeDia, fechaLarga, esDiaDePesetas, diaDeLaSemana } from '../js/azar.js';
@@ -152,7 +152,10 @@ const REGLAS = {
   },
   tren: (d) => ok((d.dep % 60) + d.M > 60, 'tren: no cruza la hora en punto', d),
   'tren-desl': (d) => ok((d.dep % 60) + d.M > 60, 'tren: no cruza la hora en punto', d),
-  gimnasio: (d) => ok(lejosDe(d.v * d.E - d.M, [-3, 3], 3), 'gimnasio: diferencia cerca de 3 €', d),
+  gimnasio: (d) => {
+    ok(lejosDe(d.v * d.E - d.M, [-3, 3], 3), 'gimnasio: diferencia cerca de 3 €', d);
+    ok(d.v * d.E !== d.M, 'gimnasio: empate exacto (sin opción más barata para el medio acierto)', d);
+  },
   metro: (d) => {
     const cs = [d.s * d.n, Math.ceil(d.n / 10) * d.b, d.A].sort((a, b) => a - b);
     ok(cs[1] - cs[0] >= (d.dificultad >= 6 ? 1 : 1.5) - 1e-9, 'metro: diferencia poco clara', d);
@@ -290,6 +293,16 @@ function comprobar(r, tipo, semilla) {
       ok(r.opts.length === 3, `${tipo}/${v}: una pregunta de franjas no tiene 3 opciones`, ctx);
     }
     ok(!r.valores.some((x) => typeof x === 'boolean'), `${tipo}/${v}: quedan preguntas de Sí/No`, { ...ctx, textos });
+    // Medio acierto: solo cuando la buena es «Da casi igual», y en la opción que de verdad sale mejor.
+    if (r.medio !== undefined && r.medio >= 0) {
+      ok(r.valores[r.ok] === 'igual' && r.medio !== r.ok && r.valores[r.medio] !== 'igual', `${tipo}/${v}: medio acierto mal puesto`, { ...ctx, medio: r.medio, valores: r.valores });
+      const mejor = v === 'gimnasio' ? (r.datos.v * r.datos.E > r.datos.M ? 'cuota' : 'sueltas') : v === 'masgratis' ? (r.datos.P2 / 1.2 < r.datos.P ? 'si' : 'no') : null;
+      ok(r.valores[r.medio] === mejor, `${tipo}/${v}: el medio acierto no es la opción que sale mejor`, { ...ctx, medio: r.valores[r.medio], mejor });
+    } else if (v === 'gimnasio' || v === 'masgratis') {
+      ok(r.valores[r.ok] !== 'igual', `${tipo}/${v}: «casi igual» sin medio acierto`, ctx);
+    }
+    if (v === 'gimnasio') ok(r.q === '¿Qué te conviene?', 'gimnasio: con «casi igual», la pregunta no puede ser «¿qué sale más barato?»', ctx);
+    if (v === 'gasolinera') ok(!r.opts.includes('No, pierdo dinero'), 'gasolinera: «pierdo dinero» también es verdad dentro de «casi igual»', ctx);
   }
 
   comprobarPasos(r, tipo, ctx);
@@ -497,6 +510,10 @@ for (let dia = D0 - 30; dia < D0 + 400; dia++) {
   ok(JSON.stringify(a) === JSON.stringify(crearRondas({ diaria: true, dia })), 'partida del día: no es la misma para todos', { dia });
   ok(JSON.stringify(tiposDelDia(dia)) === JSON.stringify(ids), 'partida del día: tiposDelDia no coincide', { dia });
   ok(a.filter((r) => r.deslizador).length === 2, 'partida: no tiene 2 deslizadores', { dia, ids });
+  for (const r of a) {
+    ok(r.stake >= EN_JUEGO.min && r.stake <= EN_JUEGO.max, 'partida: lo que hay en juego se sale del tramo', { dia, id: r.id, stake: r.stake });
+    textosLimpios([r.motivo], r.tipo, { dia, id: r.id });
+  }
   const pesetas = a.filter((r) => r.tipo === 'pesetas');
   if (esDiaDePesetas(dia)) {
     ok(pesetas.length >= 2 && pesetas.length <= 3, 'Día de pesetas: no tiene 2 o 3 situaciones con pesetas', { dia, ids });

@@ -29,7 +29,7 @@ export const TRUCOS = [
   ['moneda', 'viajar', 'Para pasar a euros, divide el precio entre lo que vale 1 € en esa moneda.'],
   ['grados', 'viajar', 'De Fahrenheit a Celsius, a ojo: resta 30 y divide entre 2.'],
   ['millas', 'viajar', 'De millas a kilómetros: suma la mitad y un poquito más (× 1,6).'],
-  ['pulgadas', 'viajar', 'De pulgadas a centímetros: el doble y la mitad (× 2,5).'],
+  ['pulgadas', 'viajar', 'De pulgadas a centímetros: el doble, más la mitad de las pulgadas (× 2,5).'],
   ['racion', 'etiquetas', 'Una ración pequeña hace que todo parezca poco: para comparar, mira la columna «por 100 g».'],
   ['raciones', 'etiquetas', 'Las raciones de la etiqueta suelen ser pequeñas: divide el peso del paquete entre lo que tú te sirves.'],
   ['yogur', 'etiquetas', 'Si los tamaños son distintos, compara por 100 g: divide entre el peso y multiplica por 100.'],

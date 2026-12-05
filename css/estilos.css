@@ -252,7 +252,11 @@ main {
   transition: transform 0.15s, border-color 0.15s;
 }
 
-.opt:hover:not(:disabled) { border-color: var(--ink); }
+/* Solo con ratón: en el móvil, el :hover se queda pegado al botón tocado y en la
+   pregunta siguiente marcaba el que caía en ese sitio, como si ya estuviera elegido. */
+@media (hover: hover) {
+  .opt:hover:not(:disabled) { border-color: var(--ink); }
+}
 .opt:active:not(:disabled) { transform: scale(0.98); }
 .opt:disabled { cursor: default; }
 
@@ -264,6 +268,12 @@ main {
 .opt.wrong {
   border-color: var(--red);
   background: color-mix(in srgb, var(--red) 10%, var(--card));
+}
+
+/* Medio acierto: lo más barato cuando la buena era «da casi igual». */
+.opt.casi {
+  border-color: var(--ink);
+  border-style: dashed;
 }
 
 /* Etiquetas de estante («El más barato») */
@@ -647,6 +657,14 @@ main {
 
 .desl input[type='range']:disabled { cursor: default; opacity: 0.75; }
 
+/* Sin tocar: el pulgar no se ve hasta que se mueve, para que su sitio de partida no oriente. */
+.desl.sin-tocar input[type='range']::-webkit-slider-thumb { opacity: 0; }
+.desl.sin-tocar input[type='range']::-moz-range-thumb { opacity: 0; }
+.desl.sin-tocar .desl-cab output {
+  font: 500 1rem/2.2 Archivo, system-ui, sans-serif;
+  color: var(--mut);
+}
+
 /* Marca de la respuesta buena sobre la pista */
 .desl-marca {
   position: absolute;
@@ -766,6 +784,11 @@ main {
   color: var(--on-ink);
   font-weight: 800;
   font-size: 1.0625rem;
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .btn.alt {

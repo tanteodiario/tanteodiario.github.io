@@ -29,8 +29,9 @@ import { TRUCOS, trucoDe } from './trucos.js';
 const $ = (s) => document.querySelector(s);
 const card = $('#card');
 
-const OK = ['¡Bien tanteado!', '¡Ni un céntimo de más!', '¡Cuenta de la vieja perfecta!', '¡Eso es!'];
+const OK = ['¡Bien tanteado!', '¡Así se hace!', '¡Cuenta de la vieja perfecta!', '¡Eso es!'];
 const KO = ['Casi…', 'Esta vez se te escapa.', 'Ojo, que tiene trampa.'];
+const CASI = 'Medio acierto: es mejor, pero por muy poco.';
 const NIVEL = { clavado: '¡Clavado!', cerca: 'Muy cerca', lejos: 'Lejos' };
 const NOMBRES = Object.fromEntries([...TYPES, TIPO_PESETAS].map(([id, name]) => [id, name]));
 const TIPOS_NORMALES = TYPES.map((t) => t[0]);
@@ -175,17 +176,18 @@ function barra() {
   $('#rail').hidden = $('#score').hidden = false;
 }
 
+// El deslizador empieza «sin tocar»: el pulgar no se ve y «Así a ojo» no se puede pulsar
+// hasta moverlo, para que no se responda sin pensar ni oriente su punto de partida.
 function htmlDeslizador(d) {
-  const t = textoDeslizador(d.tipo, d.inicio);
   const ext = (x) => textoDeslizador(d.tipo, x).ver;
-  return `<div class="desl">
-    <div class="desl-cab"><label for="dr">${d.etiqueta}</label><output id="dv" for="dr">${t.ver}</output></div>
+  return `<div class="desl sin-tocar">
+    <div class="desl-cab"><label for="dr">${d.etiqueta}</label><output id="dv" for="dr">Desliza para elegir</output></div>
     <div class="desl-pista">
-      <input type="range" id="dr" min="${d.min}" max="${d.max}" step="${d.paso}" value="${d.inicio}" aria-valuetext="${t.leer}">
+      <input type="range" id="dr" min="${d.min}" max="${d.max}" step="${d.paso}" value="${d.inicio}" aria-valuetext="sin elegir">
       <span class="desl-marca" hidden></span>
     </div>
     <div class="desl-ext" aria-hidden="true"><span>${ext(d.min)}</span><span>${ext(d.max)}</span></div>
-    <div class="row"><button type="button" class="btn" id="fijar">Así a ojo</button></div>
+    <div class="row"><button type="button" class="btn" id="fijar" disabled>Así a ojo</button></div>
   </div>`;
 }
 
@@ -209,6 +211,8 @@ function moverDeslizador() {
   const t = textoDeslizador(d.tipo, x);
   $('#dv').textContent = t.ver;
   $('#dr').setAttribute('aria-valuetext', t.leer);
+  card.querySelector('.desl').classList.remove('sin-tocar');
+  $('#fijar').disabled = false;
 }
 
 // Guarda el resultado de la ronda actual y, si era la última, cierra la partida.
@@ -230,19 +234,25 @@ function responder(j) {
   if (G.res[G.i] || G.terminada) return;
   const r = G.rondas[G.i];
   const ok = j === r.ok;
-  anotar({ ok, punto: ok ? 1 : 0, gana: ok ? r.stake : 0, j });
+  // Medio acierto: la buena era «Da casi igual» y se ha elegido la que de verdad sale mejor.
+  const casi = !ok && r.medio >= 0 && j === r.medio;
+  const punto = ok ? 1 : casi ? 0.5 : 0;
+  const gana = Math.round(r.stake * punto * 100) / 100;
+  anotar({ ok, punto, gana, j });
 
   card.querySelectorAll('.opt').forEach((b, k) => {
     b.disabled = true;
     if (k === r.ok && ok) b.classList.add('right');
+    else if (k === j && casi) b.classList.add('casi');
     else if (k === j && !ok) b.classList.add('wrong');
   });
   const R = rngDe(r.q + G.i);
+  if (casi) return veredicto(CASI, 'medio', gana, true);
   veredicto(ok ? pick(R, OK) : pick(R, KO), ok ? 'ok' : 'ko', ok ? r.stake : -r.stake, ok);
 }
 
 function fijar() {
-  if (G.res[G.i] || G.terminada) return;
+  if (G.res[G.i] || G.terminada || card.querySelector('.desl.sin-tocar')) return;
   const r = G.rondas[G.i];
   const x = Number($('#dr').value);
   const { nivel, factor } = puntuarDeslizador(r.deslizador, x);
@@ -320,6 +330,8 @@ function responderPaso(j) {
     else if (k === j) b.classList.add('wrong');
   });
   const ultimo = G.paso === r.pasos.length - 1;
+  // En el último paso ya está «Ver la explicación»: sobra el enlace de saltar a la solución.
+  if (ultimo) card.querySelector('.guia-salta').hidden = true;
   $('#pfb').innerHTML = `<p><b>${bien ? 'Eso es.' : 'No exactamente.'}</b> ${p.exp || ''}</p>
     <button type="button" class="next ${ultimo ? 'ver-sol' : 'paso-sig'}">${ultimo ? 'Ver la explicación' : 'Siguiente paso'}</button>`;
   card.querySelector('#pfb button').focus({ preventScroll: true });
@@ -408,7 +420,7 @@ function final() {
       <div><dt>Partidas</dt><dd>${st.jugadas}</dd></div>
       <div><dt>Aciertos medios</dt><dd>${media}<small> de 8</small></dd></div>
       <div><dt>Ahorrado en total</dt><dd>${eur(st.ahorrado)}</dd></div>
-      <div><dt>Racha</dt><dd>${racha}<small> ${racha === 1 ? 'día' : 'días'} seguidos</small></dd></div>
+      <div><dt>Racha</dt><dd>${racha}<small> ${racha === 1 ? 'día seguido' : 'días seguidos'}</small></dd></div>
     </dl>`;
   animar();
 }

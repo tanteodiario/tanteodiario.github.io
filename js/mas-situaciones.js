@@ -410,7 +410,7 @@ function viajePulgadas(R, op) {
     valores: m.valores,
     ok: m.ok,
     exp: `Una pulgada son 2,54${NBSP}cm: ${pu} × 2,54 = <b>${fN(Math.round(cm))}${NBSP}cm</b>.`,
-    truco: 'De pulgadas a centímetros: el doble y la mitad (× 2,5).',
+    truco: 'De pulgadas a centímetros: el doble, más la mitad de las pulgadas (× 2,5).',
     stake: 5,
     motivo: 'si la tele no cabe en el mueble',
     pasos: [

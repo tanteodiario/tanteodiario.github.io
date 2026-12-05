@@ -12,7 +12,7 @@
 
 import { ri, pick, shuf, r2, p9, fmt, eur, eurU, pc, fN, hm, mayus, rngDe, esDiaDePesetas, diaDeLaSemana, NBSP } from './azar.js';
 import { gTicket, gFactura, gViajar, gEtiquetas, gApuestas, gPesetas } from './mas-situaciones.js';
-import { ABC, E, mezclar, hastaQue, franjas, opciones, paso, pasoFinal, rangoDeslizador, nivel, segun } from './comun.js';
+import { ABC, E, mezclar, hastaQue, franjas, medioDe, opciones, paso, pasoFinal, rangoDeslizador, nivel, segun } from './comun.js';
 export { nivel } from './comun.js';
 
 export { puntuarDeslizador, textoDeslizador, rangoDeslizador } from './comun.js';
@@ -241,10 +241,11 @@ function cholloMasGratis(R, op) {
   const fr = franjaMasGratis(ratio);
   const r = franjas(MASGRATIS, fr);
   return {
+    medio: medioDe(r, ratio < 1 ? 'si' : 'no'),
     lead: `${prod[0]}: antes, <b>${S}${NBSP}g</b> por <b class="mono">${eur(P)}</b>. Ahora el paquete dice <b>«¡20${NBSP}% más gratis!»</b>: ${S * 1.2}${NBSP}g por <b class="mono">${eur(P2)}</b>.`,
     q: '¿Ha salido ganando el cliente?',
     ...r,
-    exp: `El precio ha subido un ${pc((P2 / P - 1) * 100)}, y el paquete trae un 20${NBSP}% más. Antes: ${eur(a1)} el kilo. Ahora: ${eur(a2)} el kilo. ${fr === 'si' ? 'Esta vez el regalo es de verdad.' : fr === 'no' ? 'El «gratis» lo pagas en la subida de precio.' : 'La subida se come casi todo el regalo: ni ganas ni pierdes.'}`,
+    exp: `El precio ha subido un ${pc((P2 / P - 1) * 100)}, y el paquete trae un 20${NBSP}% más. Antes: ${eur(a1)} el kilo. Ahora: ${eur(a2)} el kilo. ${fr === 'si' ? 'Esta vez el regalo es de verdad.' : fr === 'no' ? 'El «gratis» lo pagas en la subida de precio.' : `La subida se come casi todo el regalo: ni ganas ni pierdes. Elegir «${ratio < 1 ? 'más barato' : 'más caro'}» vale medio acierto, porque por poco lo es.`}`,
     truco: 'Un «X % más gratis» solo es regalo si el precio ha subido menos que ese X %.',
     stake: r2(Math.max(Math.abs(a2 - a1), 0.5)),
     motivo: 'por kilo',
@@ -508,7 +509,8 @@ function llegoAutobus(R, op) {
   const now = hh * 60 + mm;
   const w = ri(R, 10, 22);
   const c = ri(R, 4, 10);
-  const t = pick(R, ['comprar el pan', 'sacar dinero', 'pasar por correos', 'recoger un paquete']);
+  // Recados que estén abiertos a esa hora: a las 7:48 no hay oficina de correos.
+  const t = pick(R, hh >= 10 && hh <= 19 ? ['comprar el pan', 'sacar dinero', 'pasar por la farmacia', 'recoger un paquete'] : ['comprar el pan', 'sacar dinero', 'pasar por la farmacia', 'comprar el periódico']);
   const arr = now + w + c;
   // Lejos de las fronteras (0 y 5 min): nunca 0 ni 5 justos.
   const d = dificil ? pick(R, [() => ri(R, 6, 7), () => ri(R, 1, 4), () => -ri(R, 1, 2)])() : pick(R, [() => ri(R, 6, 10), () => ri(R, 1, 4), () => -ri(R, 2, 6)])();
@@ -526,7 +528,7 @@ function llegoAutobus(R, op) {
         : `Necesitas ${w} + ${c} = ${w + c} min. `) +
       `Llegas a la parada a las <b>${hm(arr)}</b> y el autobús sale a las ${hm(bus)}: ${d >= 0 ? `te sobran ${d} min` : `te faltan ${-d} min`}.`,
     truco: 'Con horas, cuenta primero hasta la hora en punto y después suma lo que te quede.',
-    stake: ri(R, 8, 14),
+    stake: ri(R, 6, 10),
     motivo: 'de taxi si lo pierdes',
     pasos: [
       paso(R, '¿Cuántos minutos necesitas en total?', w + c, [w, w + c + 10, Math.abs(w - c)], (x) => `${x}${NBSP}min`, `${w} + ${c} = ${w + c} min.`),
@@ -600,7 +602,8 @@ function cuotaGimnasio(R, op) {
     const v = ri(R, 3, 10);
     const dif = v * E - M;
     // Enteros: |dif| ≥ 4 o ≤ 2, nunca a menos de un 15 % del umbral de 3 €.
-    const claro = Math.abs(dif) >= 4 ? !dificil || Math.abs(dif) <= 6 : Math.abs(dif) <= 2;
+    // Nunca empate exacto: con «Da casi igual», siempre hay una opción algo más barata.
+    const claro = Math.abs(dif) >= 4 ? !dificil || Math.abs(dif) <= 6 : Math.abs(dif) <= 2 && dif !== 0;
     return claro && franjaGimnasio(dif) === objetivo ? { M, E, v } : null;
   });
   const dif = v * Ep - M;
@@ -608,15 +611,16 @@ function cuotaGimnasio(R, op) {
   const r = franjas(GIMNASIO, fr);
   return {
     lead: `El gimnasio del barrio cobra <b class="mono">${eur(M)}</b> al mes o <b class="mono">${eur(Ep)}</b> por entrada suelta. Sueles ir unas <b>${v} veces</b> al mes.`,
-    q: '¿Qué te sale más barato?',
+    q: '¿Qué te conviene?',
     ...r,
-    exp: `Entradas sueltas: ${v} × ${eur(Ep)} = ${eur(v * Ep)}. Cuota: ${eur(M)}. ${fr === 'cuota' ? `Gana la cuota por <b>${eur(dif)}</b> al mes.` : fr === 'sueltas' ? `Ganan las entradas sueltas por <b>${eur(-dif)}</b> al mes.` : `La diferencia es de <b>${eur(Math.abs(dif))}</b> al mes: casi igual.`}`,
+    medio: medioDe(r, dif > 0 ? 'cuota' : 'sueltas'),
+    exp: `Entradas sueltas: ${v} × ${eur(Ep)} = ${eur(v * Ep)}. Cuota: ${eur(M)}. ${fr === 'cuota' ? `Gana la cuota por <b>${eur(dif)}</b> al mes.` : fr === 'sueltas' ? `Ganan las entradas sueltas por <b>${eur(-dif)}</b> al mes.` : `La diferencia es de <b>${eur(Math.abs(dif))}</b> al mes a favor de ${dif > 0 ? 'la cuota' : 'las entradas sueltas'}: casi igual. Elegir ${dif > 0 ? 'la cuota' : 'las sueltas'} vale medio acierto.`}`,
     truco: `Divide la cuota entre el precio de una entrada: ${M} ÷ ${Ep} ≈ ${fmt(M / Ep, 1)}. Si vas más veces que eso, compensa la cuota.`,
-    stake: Math.max(Math.abs(dif), 2),
+    stake: Math.abs(dif),
     motivo: 'al mes',
     pasos: [
       paso(R, `Si vas ${v} veces, ¿cuánto pagas en entradas sueltas?`, v * Ep, [v * Ep + Ep, M, v + Ep], eur, `${v} × ${eur(Ep)} = ${eur(v * Ep)}.`),
-      pasoFinal(`Sueltas: ${eur(v * Ep)}. Cuota: ${eur(M)}. ¿Qué te sale más barato?`, r, `La diferencia es de ${eur(Math.abs(dif))} al mes.`),
+      pasoFinal(`Sueltas: ${eur(v * Ep)}. Cuota: ${eur(M)}. ¿Qué te conviene?`, r, `La diferencia es de ${eur(Math.abs(dif))} al mes.`),
     ],
     datos: { variante: 'gimnasio', dificultad: nivel(op).d, M, E: Ep, v },
   };
@@ -672,7 +676,7 @@ export const CONSUMO = 0.06; // litros por kilómetro
 const GASOLINERA = [
   { k: 'ahorro', t: `Sí, ahorro más de 1${E}` },
   { k: 'igual', t: `Da casi igual (menos de 1${E} de diferencia)` },
-  { k: 'pierdo', t: 'No, pierdo dinero' },
+  { k: 'pierdo', t: `No, pierdo más de 1${E}` },
 ];
 // neto = ahorro al llenar − gasolina del desvío. Umbral: 1 €.
 export const franjaGasolinera = (neto) => (neto >= 1 ? 'ahorro' : neto <= -1 ? 'pierdo' : 'igual');
@@ -832,6 +836,19 @@ export function tiposLibres(semilla, refuerzo = null) {
   });
 }
 
+// Lo que hay en juego en cada situación va de 2 a 10 €, para que ninguna decida sola la partida.
+// Si la cantidad real se sale del tramo, se juega el tope y el motivo dice cuánto era de verdad.
+export const EN_JUEGO = { min: 2, max: 10 };
+
+export function acotarEnJuego(r) {
+  const real = r.stake;
+  const stake = r2(Math.min(EN_JUEGO.max, Math.max(EN_JUEGO.min, real)));
+  if (Math.abs(stake - real) < 0.005) return r;
+  // «En juego: 10,00 € de los 41,26 € de recargo.» / «En juego: 2,00 € (lo mínimo; en realidad, 1,00 € al mes).»
+  const motivo = real > stake ? `de los ${eur(real)} ${r.motivo}` : `(lo mínimo; en realidad, ${eur(real)} ${r.motivo})`;
+  return { ...r, stake, motivo };
+}
+
 // Las rondas de una partida. Cada una usa su propia semilla derivada.
 // Las de pesetas se llaman «pesetas-1», «pesetas-2»…, todas del tipo «pesetas»;
 // la segunda del tipo a reforzar, «id~2».
@@ -845,10 +862,10 @@ export function crearRondas({ diaria, dia, semilla, refuerzo = null, dificultad 
   return ids.map((id) => {
     if (id.startsWith('pesetas-')) {
       const k = Number(id.slice(8)) - 1;
-      return { id, tipo: 'pesetas', name: TIPO_PESETAS[1], ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k], dificultad: dif }) };
+      return acotarEnJuego({ id, tipo: 'pesetas', name: TIPO_PESETAS[1], ...gPesetas(rngDe(base + '-' + id), { variante: variantesPta[k], dificultad: dif }) });
     }
     const tipo = id.split('~')[0];
     const [, name, g] = POR_ID[tipo];
-    return { id, tipo, name, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones', dificultad: dif }) };
+    return acotarEnJuego({ id, tipo, name, ...g(rngDe(base + '-' + id), { formato: desl.includes(id) ? 'deslizador' : 'opciones', dificultad: dif }) });
   });
 }
